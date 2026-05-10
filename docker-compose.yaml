@@ -1,0 +1,22 @@
+services:
+  app:
+    container_name: dpp-frontend-app
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: npm run dev
+    working_dir: /app
+    volumes:
+      - ./:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - '${PORT:-3000}:${PORT:-3000}'
+    environment:
+      NODE_ENV: development
+      PORT: ${PORT:-3000}
+      NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_URL: ${NEXT_PUBLIC_URL}
+      OPENAPI_SCHEMA_URL: ${OPENAPI_SCHEMA_URL}

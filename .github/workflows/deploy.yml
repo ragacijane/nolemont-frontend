@@ -1,0 +1,85 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  DEPLOY_PATH: ~/apps/dpp-frontend
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set image name
+        id: image
+        run: echo "name=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_URL=${{ secrets.NEXT_PUBLIC_URL }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}:development
+            ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}:${{ github.sha }}
+
+      - name: Prepare SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DROPLET_SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -p "${{ secrets.DROPLET_PORT || 22 }}" "${{ secrets.DROPLET_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Copy production compose file
+        run: |
+          ssh -i ~/.ssh/id_rsa -p "${{ secrets.DROPLET_PORT || 22 }}" "${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_HOST }}" "mkdir -p ${{ env.DEPLOY_PATH }}"
+          scp -i ~/.ssh/id_rsa -P "${{ secrets.DROPLET_PORT || 22 }}" docker-compose.prod.yml "${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_HOST }}:${{ env.DEPLOY_PATH }}/docker-compose.prod.yml"
+
+      - name: Deploy on droplet
+        run: |
+          ssh -i ~/.ssh/id_rsa -p "${{ secrets.DROPLET_PORT || 22 }}" "${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_HOST }}" "DOCKER_IMAGE_VALUE=${{ env.REGISTRY }}/${{ steps.image.outputs.name }}:${{ github.sha }} GHCR_USERNAME=${{ github.actor }} GHCR_TOKEN=${{ secrets.GITHUB_TOKEN }} bash -s" << 'EOF'
+            set -euo pipefail
+
+            cd ~/apps/dpp-frontend
+
+            if [ ! -f .env ]; then
+              echo ".env file is missing in ~/apps/dpp-frontend"
+              exit 1
+            fi
+
+            if grep -q '^DOCKER_IMAGE=' .env; then
+              sed -i.bak "s|^DOCKER_IMAGE=.*|DOCKER_IMAGE=${DOCKER_IMAGE_VALUE}|" .env
+            else
+              printf '\nDOCKER_IMAGE=%s\n' "${DOCKER_IMAGE_VALUE}" >> .env
+            fi
+
+            echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USERNAME}" --password-stdin
+            unset GHCR_TOKEN
+
+            docker compose -f docker-compose.prod.yml --env-file .env pull app
+            docker compose -f docker-compose.prod.yml --env-file .env up -d --remove-orphans
+            docker image prune -f
+          EOF

@@ -1,0 +1,49 @@
+{
+  "entryPoints": [
+    "types.ts",
+    "app/utilis/api/*.ts",
+    "components/**/*.tsx",
+    "app/backend.instance.ts"
+  ],
+  "out": "docs/api",
+  "exclude": [
+    "**/node_modules/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.spec.ts",
+    "**/*.spec.tsx",
+    ".next/**",
+    "out/**"
+  ],
+  "excludePrivate": true,
+  "excludeProtected": true,
+  "excludeExternals": true,
+  "includeVersion": true,
+  "theme": "default",
+  "name": "Next.js Starter API Documentation",
+  "readme": "README.md",
+  "categorizeByGroup": true,
+  "categoryOrder": [
+    "Authentication",
+    "API",
+    "Components",
+    "Types",
+    "Utilities",
+    "*"
+  ],
+  "defaultCategory": "Other",
+  "categorizeByGroup": true,
+  "groupOrder": [
+    "Authentication",
+    "API Functions",
+    "Components",
+    "Types",
+    "Utilities"
+  ],
+  "sort": ["source-order"],
+  "searchInComments": true,
+  "validation": {
+    "invalidLink": true,
+    "notExported": true
+  }
+}
