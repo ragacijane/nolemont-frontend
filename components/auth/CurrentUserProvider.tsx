@@ -3,15 +3,12 @@
 import {
   createContext,
   ReactNode,
-  useCallback,
   useContext,
   useEffect,
-  useRef,
+  useMemo,
   useState,
 } from 'react';
-import { signOut, useSession } from 'next-auth/react';
-import { usePathname } from 'next/navigation';
-import { getCurrentUser } from '@/core/api/userApi';
+import { useSession } from 'next-auth/react';
 import { MeResponseDto } from '@/core/api-types';
 
 interface CurrentUserContextType {
@@ -27,102 +24,74 @@ const CurrentUserContext = createContext<CurrentUserContextType | undefined>(
   undefined
 );
 
+const FALLBACK_ROLE = {
+  id: 'local-role',
+  name: 'SUPER_ADMIN',
+  permissions: ['PERM_ALL'],
+};
+
+const FALLBACK_ACTOR = {
+  id: 'local-actor',
+  name: 'Nolemont',
+};
+
+const buildCurrentUser = (
+  sessionUser: Record<string, unknown> | undefined
+): MeResponseDto | null => {
+  if (!sessionUser) {
+    return null;
+  }
+
+  const now = new Date().toISOString();
+  const role = sessionUser.role as MeResponseDto['role'] | undefined;
+  const actor = sessionUser.actor as MeResponseDto['actor'] | undefined;
+
+  return {
+    id: String(sessionUser.id ?? 'local-admin'),
+    name: String(sessionUser.name ?? sessionUser.email ?? 'Admin'),
+    email: String(sessionUser.email ?? ''),
+    firstName:
+      typeof sessionUser.firstName === 'string' ? sessionUser.firstName : null,
+    lastName:
+      typeof sessionUser.lastName === 'string' ? sessionUser.lastName : null,
+    status: 'ACTIVE',
+    role: role ?? FALLBACK_ROLE,
+    actor: actor ?? FALLBACK_ACTOR,
+    createdAt: now,
+    updatedAt: now,
+    lastLoginAt: now,
+  };
+};
+
 export function CurrentUserProvider({ children }: { children: ReactNode }) {
   const { data: session, status } = useSession();
-  const pathname = usePathname();
   const [currentUser, setCurrentUser] = useState<MeResponseDto | null>(null);
-  const [isCurrentUserLoading, setIsCurrentUserLoading] =
-    useState<boolean>(false);
-  const lastFetchedSessionRef = useRef<string | null>(null);
-
-  const sessionKey =
-    status === 'authenticated'
-      ? `${String(session?.user?.id ?? '')}:${String(session?.accessToken ?? '')}`
-      : null;
-  const isPublicAuthRoute =
-    pathname === '/signin' ||
-    pathname === '/signup' ||
-    pathname?.startsWith('/signup/');
-
-  const refetchCurrentUser = useCallback(async () => {
-    if (status !== 'authenticated') {
-      setCurrentUser(null);
-      return null;
-    }
-
-    setIsCurrentUserLoading(true);
-
-    try {
-      const user = await getCurrentUser();
-
-      if (!user) {
-        setCurrentUser(null);
-        if (!isPublicAuthRoute) {
-          await signOut({ callbackUrl: '/signin' });
-        }
-        return null;
-      }
-
-      setCurrentUser(user);
-      return user;
-    } catch (error) {
-      console.error('Failed to fetch current user:', error);
-      setCurrentUser(null);
-      if (!isPublicAuthRoute) {
-        await signOut({ callbackUrl: '/signin' });
-      }
-      return null;
-    } finally {
-      lastFetchedSessionRef.current = sessionKey;
-      setIsCurrentUserLoading(false);
-    }
-  }, [status, sessionKey, isPublicAuthRoute]);
 
   useEffect(() => {
-    if (status === 'loading') {
-      return;
-    }
-
-    if (session?.error === 'RefreshAccessTokenError') {
-      void signOut({ callbackUrl: '/signin' });
+    if (status === 'authenticated') {
+      setCurrentUser(buildCurrentUser(session?.user));
       return;
     }
 
     if (status === 'unauthenticated') {
       setCurrentUser(null);
-      lastFetchedSessionRef.current = null;
-      setIsCurrentUserLoading(false);
-      return;
     }
+  }, [session?.user, status]);
 
-    if (!sessionKey) {
-      setCurrentUser(null);
-      setIsCurrentUserLoading(false);
-      return;
-    }
-
-    if (lastFetchedSessionRef.current === sessionKey) {
-      return;
-    }
-
-    void refetchCurrentUser();
-  }, [status, session?.error, sessionKey, refetchCurrentUser]);
-
-  const isSessionLoading = status === 'loading';
-  const isAuthReady =
-    status === 'authenticated' && !!currentUser && !isCurrentUserLoading;
+  const value = useMemo<CurrentUserContextType>(
+    () => ({
+      currentUser,
+      isSessionLoading: status === 'loading',
+      isCurrentUserLoading: false,
+      isAuthReady: status === 'authenticated' && !!currentUser,
+      refetchCurrentUser: async () => buildCurrentUser(session?.user),
+      setCurrentUser,
+    }),
+    [currentUser, session?.user, status]
+  );
 
   return (
-    <CurrentUserContext.Provider
-      value={{
-        currentUser,
-        isSessionLoading,
-        isCurrentUserLoading,
-        isAuthReady,
-        refetchCurrentUser,
-        setCurrentUser,
-      }}
-    >
+    <CurrentUserContext.Provider value={value}>
       {children}
     </CurrentUserContext.Provider>
   );

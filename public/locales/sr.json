@@ -39,7 +39,8 @@
   },
   "sidebar": {
     "dashboard": "Kontrolna tabla",
-    "users": "Korisnici"
+    "users": "Korisnici",
+    "warehouse": "Magacin"
   },
   "profile": {
     "full_name": "Ime i prezime",

@@ -1,70 +1,5 @@
-import NextAuth, { User, NextAuthOptions } from 'next-auth';
+import NextAuth, { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
-import { JWT } from 'next-auth/jwt';
-
-const ACCESS_TOKEN_REFRESH_BUFFER_SECONDS = 30;
-
-const decodeJwtExp = (token?: string): number | null => {
-  if (!token) return null;
-
-  try {
-    const [, payload] = token.split('.');
-    if (!payload) return null;
-
-    const decodedPayload = JSON.parse(
-      Buffer.from(payload, 'base64url').toString('utf-8')
-    ) as { exp?: number };
-
-    return typeof decodedPayload.exp === 'number' ? decodedPayload.exp : null;
-  } catch {
-    return null;
-  }
-};
-
-const shouldRefreshAccessToken = (accessToken?: string): boolean => {
-  const exp = decodeJwtExp(accessToken);
-
-  if (!exp) return true;
-
-  const currentTimeInSeconds = Math.floor(Date.now() / 1000);
-  return exp <= currentTimeInSeconds + ACCESS_TOKEN_REFRESH_BUFFER_SECONDS;
-};
-
-const refreshAccessToken = async (token: JWT): Promise<JWT> => {
-  if (!token.accessToken) {
-    throw new Error('Missing access token');
-  }
-
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_API_URL}/auth/refresh`,
-    {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token.accessToken}`,
-      },
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error('Failed to refresh access token');
-  }
-
-  const parsedResponse = await response.json();
-  const refreshedAccessToken: string | undefined =
-    parsedResponse?.tokens?.accessToken;
-
-  if (!refreshedAccessToken) {
-    throw new Error('Missing refreshed access token');
-  }
-
-  return {
-    ...token,
-    accessToken: refreshedAccessToken,
-    user: (parsedResponse?.user as User | undefined) ?? token.user,
-    refreshError: false,
-  };
-};
 
 const authOptions: NextAuthOptions = {
   session: {
@@ -75,81 +10,72 @@ const authOptions: NextAuthOptions = {
     CredentialsProvider({
       name: 'Credentials',
       credentials: {
-        email: { label: 'Email', type: 'email' },
+        username: { label: 'Username', type: 'text' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials): Promise<User | null> {
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/auth/signin`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(credentials),
-          }
-        );
+      async authorize(credentials) {
+        const configuredUsername = process.env.APP_LOGIN_USERNAME;
+        const configuredPassword = process.env.APP_LOGIN_PASSWORD;
 
-        if (!response.ok) {
-          console.error('Authentication failed:', response.statusText);
+        if (!configuredUsername || !configuredPassword) {
+          console.error('Missing APP_LOGIN_USERNAME or APP_LOGIN_PASSWORD');
           return null;
         }
 
-        const parsedResponse = await response.json();
-        const jwt: string = parsedResponse.tokens.accessToken;
+        const username = credentials?.username?.trim();
+        const password = credentials?.password;
+
+        if (
+          username !== configuredUsername ||
+          password !== configuredPassword
+        ) {
+          return null;
+        }
 
         return {
-          ...parsedResponse.user,
-          jwt,
+          id: 'local-admin',
+          name: process.env.APP_LOGIN_NAME ?? configuredUsername,
+          email: configuredUsername,
+          firstName: process.env.APP_LOGIN_FIRST_NAME ?? 'Nolemont',
+          lastName: process.env.APP_LOGIN_LAST_NAME ?? 'Admin',
+          role: {
+            id: 'local-role',
+            name: 'SUPER_ADMIN',
+            permissions: ['PERM_ALL'],
+          },
+          actor: {
+            id: 'local-actor',
+            name: 'Nolemont',
+          },
+          status: 'ACTIVE',
         };
       },
     }),
   ],
   pages: {
     signIn: '/signin',
-    signOut: '/auth/signout',
+    signOut: '/signin',
   },
   secret: process.env.NEXTAUTH_SECRET,
   debug: process.env.NODE_ENV === 'development',
   callbacks: {
-    async jwt({ token, user, account, trigger, session }) {
-      if (account && 'jwt' in user) {
-        token.accessToken = user.jwt as string;
+    async jwt({ token, user, trigger, session }) {
+      if (user) {
         token.user = user;
-        token.refreshError = false;
-      }
-      if (trigger == 'update') {
-        token.user = { ...session.user };
       }
 
-      if (!token.accessToken || shouldRefreshAccessToken(token.accessToken)) {
-        try {
-          return await refreshAccessToken(token as JWT);
-        } catch (error) {
-          console.error('Access token refresh failed:', error);
-          return {
-            ...token,
-            refreshError: true,
-          };
-        }
+      if (trigger === 'update' && session.user) {
+        token.user = { ...session.user };
       }
 
       return token;
     },
     async session({ session, token }) {
-      if (token.refreshError) {
-        session.error = 'RefreshAccessTokenError';
+      session.accessToken = '';
+
+      if (token.user) {
+        session.user = token.user;
       }
-
-      if (session) {
-        session = Object.assign({}, session, {
-          accessToken: token.accessToken ?? '',
-        });
-      }
-
-      const userData = token.user as User;
-
-      session.user = { ...userData };
 
       return session;
     },

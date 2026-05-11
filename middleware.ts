@@ -7,10 +7,7 @@ export default withAuth({
   callbacks: {
     authorized: ({ token, req }) => {
       const pathname = req.nextUrl.pathname;
-      const isPublicAuthRoute =
-        pathname === '/signin' ||
-        pathname === '/signup' ||
-        pathname.startsWith('/signup/');
+      const isPublicAuthRoute = pathname === '/signin';
 
       if (isPublicAuthRoute) {
         return true;

@@ -2,13 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Image from 'next/image';
-import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
-import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
-import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
-import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import { useTranslation } from 'react-i18next';
-import AdminPanelSettingsOutlinedIcon from '@mui/icons-material/AdminPanelSettingsOutlined';
 import { Typography } from '@mui/material';
 import { useCapabilities } from '@/components/auth/useCapabilities';
 
@@ -35,7 +30,7 @@ interface SidebarProps {
  * - ESC key to close functionality
  * - Persistent sidebar state in localStorage
  * - Company branding with logo
- * - Navigation to Dashboard, Users, and Roles sections
+ * - Navigation to Users and Warehouse sections
  *
  * @param sidebarOpen - Controls sidebar visibility
  * @param setSidebarOpen - Function to toggle sidebar state
@@ -105,40 +100,20 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
   }, [sidebarExpanded]);
 
   const navigationItems = [
+    // Temporarily hidden until the users section is needed again.
+    // {
+    //   href: '/users',
+    //   icon: <ManageAccountsOutlinedIcon />,
+    //   isActive: pathname.includes('/users'),
+    //   label: t('users.users'),
+    //   isAllowed: capabilities.canViewUsers,
+    // },
     {
-      href: '/actors',
-      icon: <BusinessOutlinedIcon />,
-      isActive: pathname.includes('/actors'),
-      label: t('actors.actors'),
-      isAllowed: capabilities.canViewActors,
-    },
-    {
-      href: '/users',
-      icon: <ManageAccountsOutlinedIcon />,
-      isActive: pathname.includes('/users'),
-      label: t('users.users'),
-      isAllowed: capabilities.canViewUsers,
-    },
-    {
-      href: '/products',
+      href: '/nolemont',
       icon: <Inventory2OutlinedIcon />,
-      isActive: pathname.includes('/products'),
-      label: t('products.products'),
+      isActive: pathname.includes('/nolemont'),
+      label: t('sidebar.warehouse'),
       isAllowed: capabilities.canViewProducts,
-    },
-    {
-      href: '/passports',
-      icon: <BadgeOutlinedIcon />,
-      isActive: pathname.includes('/passports'),
-      label: t('passports.passports'),
-      isAllowed: capabilities.canViewPassports,
-    },
-    {
-      href: '/roles',
-      icon: <AdminPanelSettingsOutlinedIcon />,
-      isActive: pathname.includes('/roles'),
-      label: t('roles.roles'),
-      isAllowed: capabilities.canViewRoles,
     },
   ];
 
@@ -190,23 +165,6 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
       <div className="no-scrollbar flex flex-col overflow-y-auto duration-300 ease-linear">
         {/* <!-- Sidebar Menu --> */}
         <nav className="mt-5 py-4 px-4 lg:px-6">
-          <ul className="mb-6 flex flex-col gap-1.5">
-            {/* <!-- Menu Item Dashboard --> */}
-            <li>
-              <Link
-                href="/"
-                className={`group relative flex items-center gap-2.5 rounded-xs py-2 px-4 text-gray-800 duration-300 ease-in-out hover:bg-primary-50 hover:rounded-lg hover:text-primary-600 ${
-                  pathname.endsWith('/')
-                    ? 'active bg-primary-50 rounded-lg text-primary-600 font-medium'
-                    : ''
-                }`}
-              >
-                <DashboardOutlinedIcon />
-                {t('sidebar.dashboard')}
-              </Link>
-            </li>
-          </ul>
-          {/* <!-- Others Group --> */}
           <div>
             <h3 className="mb-4 ml-4 text-sm font-bold text-gray-900 uppercase">
               {t('general.administration')}

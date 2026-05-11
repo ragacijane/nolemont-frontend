@@ -32,17 +32,17 @@ export default function LanguageSwitcher() {
           value={i18n.language}
           onChange={handleChangeLanguage}
         >
-          <MenuItem value={'en'}>
-            <ListItemIcon>
-              <span className={`fi fis fi-gb rounded-lg text-lg`} />
-            </ListItemIcon>
-            English
-          </MenuItem>
           <MenuItem value={'sr'}>
             <ListItemIcon>
               <span className={`fi fis fi-rs rounded-lg text-lg`} />
             </ListItemIcon>
             Serbian
+          </MenuItem>
+          <MenuItem value={'en'}>
+            <ListItemIcon>
+              <span className={`fi fis fi-gb rounded-lg text-lg`} />
+            </ListItemIcon>
+            English
           </MenuItem>
         </Select>
       </FormControl>

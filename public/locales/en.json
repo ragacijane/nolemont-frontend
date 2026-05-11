@@ -40,7 +40,8 @@
     "status": "Status"
   },
   "sidebar": {
-    "dashboard": "Dashboard"
+    "dashboard": "Dashboard",
+    "warehouse": "Warehouse"
   },
   "profile": {
     "full_name": "Full Name",

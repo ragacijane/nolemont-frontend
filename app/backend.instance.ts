@@ -24,10 +24,7 @@ const onRequestError = (error: AxiosError): Promise<AxiosError> => {
 const onResponseError = (error: AxiosError): Promise<AxiosError> => {
   const pathname =
     typeof window !== 'undefined' ? window.location.pathname : '';
-  const isPublicAuthRoute =
-    pathname === '/signin' ||
-    pathname === '/signup' ||
-    pathname.startsWith('/signup/');
+  const isPublicAuthRoute = pathname === '/signin';
 
   if (typeof window !== 'undefined') {
     if (error.response) {
