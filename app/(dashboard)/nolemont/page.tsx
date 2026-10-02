@@ -1,5 +1,5 @@
-import NolemontInventoryView from '@/app/nolemont/view/NolemontInventoryView';
+import InventoryView from '@/app/nolemont/view/InventoryView';
 
 export default function NolemontPage() {
-  return <NolemontInventoryView />;
+  return <InventoryView />;
 }

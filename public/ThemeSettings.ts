@@ -20,6 +20,7 @@ const theme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
+          borderRadius: 12,
           boxShadow:
             '0px 3px 6px rgba(0, 0, 0, 0.1), 0px 6px 12px rgba(0, 0, 0, 0.1), 0px 1px 3px rgba(0, 0, 0, 0.1)',
         },
@@ -52,12 +53,38 @@ const theme = createTheme({
     },
     MuiOutlinedInput: {
       styleOverrides: {
+        root: {
+          minHeight: 48,
+          borderRadius: 8,
+          backgroundColor: '#FFFFFF',
+          '&.Mui-disabled': {
+            backgroundColor: '#F7F7F7',
+          },
+        },
         input: {
-          padding: '8.5px 14px',
+          padding: '13px 14px',
+          textAlign: 'left',
+          '&::placeholder': {
+            color: '#7A7A7A',
+            opacity: 0.68,
+          },
+        },
+      },
+    },
+    MuiTableCell: {
+      styleOverrides: {
+        root: {
+          padding: '14px 16px',
         },
       },
     },
     MuiButton: {
+      styleOverrides: {
+        root: {
+          minHeight: 40,
+          borderRadius: 8,
+        },
+      },
       variants: [
         {
           props: { variant: 'simple' },

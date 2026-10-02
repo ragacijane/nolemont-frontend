@@ -21,6 +21,21 @@ export default function SignIn() {
   const isSignInInProgress =
     isSubmittingSignIn || isSessionLoading || isCurrentUserLoading;
 
+  const resolveRedirectTarget = () => {
+    const urlObject = new URL(window.location.href);
+    const callbackUrl = urlObject.searchParams.get('callbackUrl');
+
+    if (
+      callbackUrl == null ||
+      callbackUrl === '/' ||
+      callbackUrl.includes('/users')
+    ) {
+      return '/nolemont';
+    }
+
+    return callbackUrl;
+  };
+
   useEffect(() => {
     if (status !== 'authenticated') return;
     if (!isAuthReady || !currentUser || !postLoginRedirect) return;
@@ -44,9 +59,7 @@ export default function SignIn() {
       redirect: false,
     });
 
-    const urlObject = new URL(window.location.href);
-    const callbackUrl = urlObject.searchParams.get('callbackUrl');
-    const redirectTarget = callbackUrl == null ? '/' : callbackUrl;
+    const redirectTarget = resolveRedirectTarget();
 
     if (signInResult?.error == null) {
       setPostLoginRedirect(redirectTarget);
@@ -65,13 +78,13 @@ export default function SignIn() {
           className="flex items-center mb-6 text-2xl font-semibold text-gray-900 dark:text-white"
         >
           <Image
-            src="/images/logo/zl-lab.png"
+            src="/images/logo/NoleMont-Logo-133x90.png"
             alt="logo"
             width={50}
             height={50}
-            className="w-16 mr-2"
+            className="w-16 mr-2 ml-2 pl-2"
           />
-          Zentrix Lab
+          {/* Nolemont */}
         </a>
         <div className="w-full bg-white rounded-lg shadow-sm dark:border md:mt-0 sm:max-w-md xl:p-0 dark:bg-gray-800 dark:border-gray-700">
           <div className="p-6 space-y-4 md:space-y-6 sm:p-8">

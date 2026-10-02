@@ -1,6 +1,8 @@
+name: nolemont-frontend
+
 services:
   app:
-    container_name: dpp-frontend-app
+    container_name: nolemont-frontend-app
     build:
       context: .
       dockerfile: Dockerfile.dev
@@ -11,10 +13,10 @@ services:
       - /app/node_modules
       - /app/.next
     ports:
-      - '${PORT:-3000}:${PORT:-3000}'
+      - '${PORT:?PORT is required}:${PORT:?PORT is required}'
     environment:
       NODE_ENV: development
-      PORT: ${PORT:-3000}
+      PORT: ${PORT:?PORT is required}
       NEXTAUTH_URL: ${NEXTAUTH_URL}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}

@@ -13,6 +13,7 @@ const customJestConfig = {
   watchman: false,
   testEnvironment: 'jest-environment-jsdom',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
+  modulePathIgnorePatterns: ['<rootDir>/.next/'],
   testPathIgnorePatterns: ['<rootDir>/.next/', '<rootDir>/node_modules/'],
   testMatch: [
     '**/__tests__/**/*.(test|spec).(ts|tsx)',

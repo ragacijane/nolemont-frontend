@@ -46,21 +46,24 @@ jobs:
             ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}:development
             ${{ env.REGISTRY }}/${{ steps.image.outputs.name }}:${{ github.sha }}
 
+      - name: Install SSH password tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sshpass
+
       - name: Prepare SSH
         run: |
           mkdir -p ~/.ssh
-          echo "${{ secrets.DROPLET_SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
-          chmod 600 ~/.ssh/id_rsa
           ssh-keyscan -p "${{ secrets.DROPLET_PORT || 22 }}" "${{ secrets.DROPLET_HOST }}" >> ~/.ssh/known_hosts
 
       - name: Copy production compose file
         run: |
-          ssh -i ~/.ssh/id_rsa -p "${{ secrets.DROPLET_PORT || 22 }}" "${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_HOST }}" "mkdir -p ${{ env.DEPLOY_PATH }}"
-          scp -i ~/.ssh/id_rsa -P "${{ secrets.DROPLET_PORT || 22 }}" docker-compose.prod.yml "${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_HOST }}:${{ env.DEPLOY_PATH }}/docker-compose.prod.yml"
+          sshpass -p "${{ secrets.DROPLET_PASSWORD }}" ssh -p "${{ secrets.DROPLET_PORT || 22 }}" "root@${{ secrets.DROPLET_HOST }}" "mkdir -p ${{ env.DEPLOY_PATH }}"
+          sshpass -p "${{ secrets.DROPLET_PASSWORD }}" scp -P "${{ secrets.DROPLET_PORT || 22 }}" docker-compose.prod.yml "root@${{ secrets.DROPLET_HOST }}:${{ env.DEPLOY_PATH }}/docker-compose.prod.yml"
 
       - name: Deploy on droplet
         run: |
-          ssh -i ~/.ssh/id_rsa -p "${{ secrets.DROPLET_PORT || 22 }}" "${{ secrets.DROPLET_USER }}@${{ secrets.DROPLET_HOST }}" "DOCKER_IMAGE_VALUE=${{ env.REGISTRY }}/${{ steps.image.outputs.name }}:${{ github.sha }} GHCR_USERNAME=${{ github.actor }} GHCR_TOKEN=${{ secrets.GITHUB_TOKEN }} bash -s" << 'EOF'
+          sshpass -p "${{ secrets.DROPLET_PASSWORD }}" ssh -p "${{ secrets.DROPLET_PORT || 22 }}" "root@${{ secrets.DROPLET_HOST }}" "DOCKER_IMAGE_VALUE=${{ env.REGISTRY }}/${{ steps.image.outputs.name }}:${{ github.sha }} GHCR_USERNAME=${{ github.actor }} GHCR_TOKEN=${{ secrets.GITHUB_TOKEN }} bash -s" << 'EOF'
             set -euo pipefail
 
             cd ~/apps/dpp-frontend

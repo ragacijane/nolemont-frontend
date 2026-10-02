@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from 'react';
+import type { User } from 'next-auth';
 import { useSession } from 'next-auth/react';
 import { MeResponseDto } from '@/core/api-types';
 
@@ -35,9 +36,7 @@ const FALLBACK_ACTOR = {
   name: 'Nolemont',
 };
 
-const buildCurrentUser = (
-  sessionUser: Record<string, unknown> | undefined
-): MeResponseDto | null => {
+const buildCurrentUser = (sessionUser: User | undefined): MeResponseDto | null => {
   if (!sessionUser) {
     return null;
   }

@@ -1,160 +1,81 @@
 'use client';
 
-import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded';
 import SearchIcon from '@mui/icons-material/Search';
+import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import {
-  Badge,
+  Box,
   Button,
-  Divider,
-  FormControl,
   InputAdornment,
-  InputLabel,
   MenuItem,
-  Popover,
   Paper,
-  Select,
-  SelectChangeEvent,
-  Stack,
   TextField,
-  Typography,
 } from '@mui/material';
+import { INVENTORY_STATUSES, STATUS_LABELS } from '@/app/nolemont/constants';
 import {
-  CATEGORY_LABELS,
-  INVENTORY_STATUSES,
-  SORT_LABELS,
-  SORT_OPTIONS,
-  STATUS_LABELS,
-  TOOL_TYPES,
-  WAREHOUSE_OPTIONS,
-} from '@/app/nolemont/constants';
-import { InventoryFilters } from '@/app/nolemont/types/inventory';
-import { MouseEvent, useMemo, useState } from 'react';
+  InventoryCategory,
+  InventoryFilters,
+  InventoryLocation,
+  ToolCatalogConfig,
+} from '@/app/nolemont/types';
 
-interface InventoryToolbarProps {
+interface Props {
   filters: InventoryFilters;
-  onSearchChange: (value: string) => void;
-  onCategoryChange: (value: InventoryFilters['category']) => void;
-  onStatusChange: (value: InventoryFilters['status']) => void;
-  onWarehouseChange: (value: InventoryFilters['warehouse']) => void;
-  onSortChange: (value: InventoryFilters['sortBy']) => void;
-  onResetFilters: () => void;
+  categories: InventoryCategory[];
+  locations: InventoryLocation[];
+  config: ToolCatalogConfig;
+  brands: string[];
+  onChange: <K extends keyof InventoryFilters>(
+    key: K,
+    value: InventoryFilters[K]
+  ) => void;
+  onReset: () => void;
 }
 
 export default function InventoryToolbar({
   filters,
-  onSearchChange,
-  onCategoryChange,
-  onStatusChange,
-  onWarehouseChange,
-  onSortChange,
-  onResetFilters,
-}: InventoryToolbarProps) {
-  const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
-  const [draftFilters, setDraftFilters] = useState({
-    category: filters.category,
-    status: filters.status,
-    warehouse: filters.warehouse,
-    sortBy: filters.sortBy,
-  });
-
-  const handleCategoryChange = (
-    event: SelectChangeEvent<InventoryFilters['category']>
-  ) => {
-    setDraftFilters(prev => ({
-      ...prev,
-      category: event.target.value as InventoryFilters['category'],
-    }));
-  };
-
-  const handleStatusChange = (
-    event: SelectChangeEvent<InventoryFilters['status']>
-  ) => {
-    setDraftFilters(prev => ({
-      ...prev,
-      status: event.target.value as InventoryFilters['status'],
-    }));
-  };
-
-  const handleWarehouseChange = (
-    event: SelectChangeEvent<InventoryFilters['warehouse']>
-  ) => {
-    setDraftFilters(prev => ({
-      ...prev,
-      warehouse: event.target.value as InventoryFilters['warehouse'],
-    }));
-  };
-
-  const handleSortChange = (
-    event: SelectChangeEvent<InventoryFilters['sortBy']>
-  ) => {
-    setDraftFilters(prev => ({
-      ...prev,
-      sortBy: event.target.value as InventoryFilters['sortBy'],
-    }));
-  };
-
-  const activeFiltersCount = useMemo(() => {
-    return [
-      filters.category !== 'All',
-      filters.status !== 'All',
-      filters.warehouse !== 'All',
-      filters.sortBy !== 'purchaseDateDesc',
-    ].filter(Boolean).length;
-  }, [filters.category, filters.sortBy, filters.status, filters.warehouse]);
-
-  const isOpen = Boolean(anchorEl);
-
-  const handleOpen = (event: MouseEvent<HTMLButtonElement>) => {
-    setDraftFilters({
-      category: filters.category,
-      status: filters.status,
-      warehouse: filters.warehouse,
-      sortBy: filters.sortBy,
-    });
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleApply = () => {
-    onCategoryChange(draftFilters.category);
-    onStatusChange(draftFilters.status);
-    onWarehouseChange(draftFilters.warehouse);
-    onSortChange(draftFilters.sortBy);
-    setAnchorEl(null);
-  };
-
-  const handleReset = () => {
-    const resetValues = {
-      category: 'All' as const,
-      status: 'All' as const,
-      warehouse: 'All' as const,
-      sortBy: 'purchaseDateDesc' as const,
-    };
-
-    setDraftFilters(resetValues);
-    onResetFilters();
-    setAnchorEl(null);
-  };
-
+  categories,
+  locations,
+  config,
+  brands,
+  onChange,
+  onReset,
+}: Props) {
+  const types =
+    filters.toolGroupId === 'All'
+      ? []
+      : config.types.filter(item => item.groupId === filters.toolGroupId);
+  const fieldSx = { minWidth: 0, width: '100%' };
   return (
     <Paper
       elevation={0}
       sx={{
-        p: 2,
+        p: { xs: 2, md: 2.5 },
         borderRadius: 3,
         border: theme => `1px solid ${theme.palette.divider}`,
       }}
     >
-      <Stack
-        direction={{ xs: 'column', md: 'row' }}
-        spacing={2}
-        justifyContent="space-between"
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            md: 'repeat(3, minmax(0, 1fr))',
+            lg: 'repeat(4, minmax(0, 1fr))',
+          },
+          gap: 1.5,
+          alignItems: 'stretch',
+        }}
       >
         <TextField
-          fullWidth
+          label="Pretraga artikala"
           value={filters.search}
-          label="Pretraga alata"
-          placeholder="Unesite naziv alata"
-          onChange={event => onSearchChange(event.target.value)}
+          placeholder="Naziv, model, interna oznaka ili serijski broj"
+          onChange={event => onChange('search', event.target.value)}
+          sx={{
+            ...fieldSx,
+            gridColumn: { xs: 'span 1', sm: 'span 2' },
+          }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
@@ -163,116 +84,136 @@ export default function InventoryToolbar({
             ),
           }}
         />
-        <div>
-          <Badge badgeContent={activeFiltersCount} color="primary">
-            <Button
-              variant="outlined"
-              startIcon={<FilterListRoundedIcon />}
-              onClick={handleOpen}
-              sx={{ minWidth: 140, height: '100%' }}
-            >
-              Filteri
-            </Button>
-          </Badge>
-        </div>
-      </Stack>
-
-      <Popover
-        open={isOpen}
-        anchorEl={anchorEl}
-        onClose={() => setAnchorEl(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        PaperProps={{
-          sx: {
-            mt: 1,
-            p: 2,
-            width: 320,
-            borderRadius: 3,
-          },
-        }}
-      >
-        <Stack spacing={2}>
-          <Typography variant="subtitle1" fontWeight={700}>
-            Filteri i sortiranje
-          </Typography>
-
-          <FormControl fullWidth>
-            <InputLabel id="inventory-category-label">Kategorija</InputLabel>
-            <Select
-              labelId="inventory-category-label"
-              value={draftFilters.category}
-              label="Kategorija"
-              onChange={handleCategoryChange}
-            >
-              {TOOL_TYPES.map(option => (
-                <MenuItem key={option} value={option}>
-                  {option === 'All' ? 'Sve kategorije' : CATEGORY_LABELS[option]}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <FormControl fullWidth>
-            <InputLabel id="inventory-status-label">Status</InputLabel>
-            <Select
-              labelId="inventory-status-label"
-              value={draftFilters.status}
-              label="Status"
-              onChange={handleStatusChange}
-            >
-              {INVENTORY_STATUSES.map(option => (
-                <MenuItem key={option} value={option}>
-                  {option === 'All' ? 'Svi statusi' : STATUS_LABELS[option]}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <FormControl fullWidth>
-            <InputLabel id="inventory-warehouse-label">Magacin</InputLabel>
-            <Select
-              labelId="inventory-warehouse-label"
-              value={draftFilters.warehouse}
-              label="Magacin"
-              onChange={handleWarehouseChange}
-            >
-              {WAREHOUSE_OPTIONS.map(option => (
-                <MenuItem key={option} value={option}>
-                  {option === 'All' ? 'Svi magacini' : option}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <FormControl fullWidth>
-            <InputLabel id="inventory-sort-label">Sortiranje</InputLabel>
-            <Select
-              labelId="inventory-sort-label"
-              value={draftFilters.sortBy}
-              label="Sortiranje"
-              onChange={handleSortChange}
-            >
-              {SORT_OPTIONS.map(option => (
-                <MenuItem key={option} value={option}>
-                  {SORT_LABELS[option]}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-
-          <Divider />
-
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
-            <Button variant="text" color="inherit" onClick={handleReset}>
-              Resetuj filtere
-            </Button>
-            <Button variant="contained" onClick={handleApply}>
-              Primeni filtere
-            </Button>
-          </Stack>
-        </Stack>
-      </Popover>
+        <TextField
+          select
+          label="Brend"
+          value={filters.brand}
+          onChange={event => onChange('brand', event.target.value)}
+          sx={fieldSx}
+        >
+          <MenuItem value="All">Svi brendovi</MenuItem>
+          {brands.map(item => (
+            <MenuItem key={item} value={item}>
+              {item}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          label="Izvor napajanja"
+          value={filters.powerSourceId}
+          onChange={event => onChange('powerSourceId', event.target.value)}
+          sx={fieldSx}
+        >
+          <MenuItem value="All">Sva napajanja</MenuItem>
+          {config.powerSources.map(item => (
+            <MenuItem key={item.id} value={item.id}>
+              {item.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          label="Funkcionalna grupa"
+          value={filters.toolGroupId}
+          onChange={event => {
+            onChange('toolGroupId', event.target.value);
+            onChange('toolTypeId', 'All');
+          }}
+          sx={fieldSx}
+        >
+          <MenuItem value="All">Sve grupe</MenuItem>
+          {config.groups.map(item => (
+            <MenuItem key={item.id} value={item.id}>
+              {item.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          label="Tip"
+          disabled={filters.toolGroupId === 'All'}
+          value={filters.toolTypeId}
+          onChange={event => onChange('toolTypeId', event.target.value)}
+          sx={fieldSx}
+        >
+          <MenuItem value="All">Svi tipovi</MenuItem>
+          {types.map(item => (
+            <MenuItem key={item.id} value={item.id}>
+              {item.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          label="Režim udara"
+          value={filters.impactTypeId}
+          onChange={event => onChange('impactTypeId', event.target.value)}
+          sx={fieldSx}
+        >
+          <MenuItem value="All">Sve vrste</MenuItem>
+          {config.impactTypes.map(item => (
+            <MenuItem key={item.id} value={item.id}>
+              {item.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          label="Poslovna kategorija"
+          value={filters.categoryId}
+          onChange={event => onChange('categoryId', event.target.value)}
+          sx={fieldSx}
+        >
+          <MenuItem value="All">Sve kategorije</MenuItem>
+          {categories.map(item => (
+            <MenuItem key={item.id} value={item.id}>
+              {item.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          label="Lokacija"
+          value={filters.locationId}
+          onChange={event => onChange('locationId', event.target.value)}
+          sx={fieldSx}
+        >
+          <MenuItem value="All">Sve lokacije</MenuItem>
+          {locations.map(item => (
+            <MenuItem key={item.id} value={item.id}>
+              {item.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          label="Status"
+          value={filters.status}
+          onChange={event =>
+            onChange('status', event.target.value as InventoryFilters['status'])
+          }
+          sx={fieldSx}
+        >
+          {INVENTORY_STATUSES.map(item => (
+            <MenuItem key={item} value={item}>
+              {item === 'All' ? 'Svi statusi' : STATUS_LABELS[item]}
+            </MenuItem>
+          ))}
+        </TextField>
+        <Button
+          color="inherit"
+          variant="outlined"
+          startIcon={<RestartAltRoundedIcon />}
+          onClick={onReset}
+          sx={{
+            minHeight: 48,
+            gridColumn: { xs: 'span 1', sm: 'span 2' },
+          }}
+        >
+          Resetuj filtere
+        </Button>
+      </Box>
     </Paper>
   );
 }

@@ -1,11 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Image from 'next/image';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
+import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined';
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
+import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import { useTranslation } from 'react-i18next';
-import { Typography } from '@mui/material';
-import { useCapabilities } from '@/components/auth/useCapabilities';
 
 /**
  * Props for the Sidebar component
@@ -23,14 +25,12 @@ interface SidebarProps {
  *
  * Features:
  * - Responsive design with mobile support
- * - Collapsible sidebar with smooth animations
  * - Active route highlighting
  * - Internationalized navigation labels
  * - Click outside to close functionality
  * - ESC key to close functionality
- * - Persistent sidebar state in localStorage
  * - Company branding with logo
- * - Navigation to Users and Warehouse sections
+ * - Unified application navigation
  *
  * @param sidebarOpen - Controls sidebar visibility
  * @param setSidebarOpen - Function to toggle sidebar state
@@ -50,26 +50,14 @@ interface SidebarProps {
 const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
   const { t } = useTranslation();
   const pathname = usePathname() || '';
-  const capabilities = useCapabilities();
-
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
-  const triggerAnchorRef = useRef<HTMLAnchorElement | null>(null);
   const sidebar = useRef<HTMLDivElement | null>(null);
-
-  let storedSidebarExpanded = 'true';
-  const [sidebarExpanded, setSidebarExpanded] = useState(
-    storedSidebarExpanded === null ? false : storedSidebarExpanded === 'true'
-  );
 
   // close on click outside
   useEffect(() => {
     const clickHandler = (event: MouseEvent) => {
-      if (!sidebar.current || !triggerAnchorRef.current) return;
-      if (
-        sidebarOpen &&
-        !sidebar.current.contains(event.target as Node) &&
-        !triggerAnchorRef.current.contains(event.target as Node)
-      ) {
+      if (!sidebar.current) return;
+      if (sidebarOpen && !sidebar.current.contains(event.target as Node)) {
         setSidebarOpen(false);
       }
     };
@@ -82,43 +70,45 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
 
   // close if the esc key is pressed
   useEffect(() => {
-    const keyHandler = ({ keyCode }: KeyboardEvent) => {
-      if (!sidebarOpen || keyCode !== 27) return;
+    const keyHandler = ({ key }: KeyboardEvent) => {
+      if (!sidebarOpen || key !== 'Escape') return;
       setSidebarOpen(false);
     };
     document.addEventListener('keydown', keyHandler);
     return () => document.removeEventListener('keydown', keyHandler);
-  });
-
-  useEffect(() => {
-    localStorage.setItem('sidebar-expanded', sidebarExpanded.toString());
-    if (sidebarExpanded) {
-      document.querySelector('body')?.classList.add('sidebar-expanded');
-    } else {
-      document.querySelector('body')?.classList.remove('sidebar-expanded');
-    }
-  }, [sidebarExpanded]);
+  }, [setSidebarOpen, sidebarOpen]);
 
   const navigationItems = [
-    // Temporarily hidden until the users section is needed again.
-    // {
-    //   href: '/users',
-    //   icon: <ManageAccountsOutlinedIcon />,
-    //   isActive: pathname.includes('/users'),
-    //   label: t('users.users'),
-    //   isAllowed: capabilities.canViewUsers,
-    // },
     {
       href: '/nolemont',
       icon: <Inventory2OutlinedIcon />,
-      isActive: pathname.includes('/nolemont'),
-      label: t('sidebar.warehouse'),
-      isAllowed: capabilities.canViewProducts,
+      label: t('sidebar.tools'),
+    },
+    {
+      href: '/nolemont/transfers',
+      icon: <SwapHorizRoundedIcon />,
+      label: t('sidebar.transfers'),
+    },
+    {
+      href: '/nolemont/locations',
+      icon: <PlaceOutlinedIcon />,
+      label: t('sidebar.locations'),
+    },
+    {
+      href: '/nolemont/categories',
+      icon: <CategoryOutlinedIcon />,
+      label: t('sidebar.categories'),
+    },
+    {
+      href: '/nolemont/users',
+      icon: <PeopleAltOutlinedIcon />,
+      label: t('sidebar.users'),
     },
   ];
 
   return (
     <aside
+      id="sidebar"
       ref={sidebar}
       className={`absolute left-0 top-0 z-9999 flex h-screen w-72.5 flex-col bg-gray-100 overflow-y-hidden duration-300 ease-linear lg:static lg:translate-x-0 border-r border-stroke border ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
@@ -131,11 +121,10 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
             <Image
               width={66}
               height={44}
-              src={'/images/logo/zl-lab.png'}
+              src={'/images/logo/NoleMont-Logo-133x90.png'}
               alt="Logo"
             />
           </Link>
-          <Typography>Zentrix Lab</Typography>
         </div>
 
         <button
@@ -165,31 +154,31 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
       <div className="no-scrollbar flex flex-col overflow-y-auto duration-300 ease-linear">
         {/* <!-- Sidebar Menu --> */}
         <nav className="mt-5 py-4 px-4 lg:px-6">
-          <div>
-            <h3 className="mb-4 ml-4 text-sm font-bold text-gray-900 uppercase">
-              {t('general.administration')}
-            </h3>
+          <ul className="mb-6 flex flex-col gap-1.5">
+            {navigationItems.map(item => {
+              const isActive =
+                item.href === '/nolemont'
+                  ? pathname === item.href
+                  : pathname.startsWith(item.href);
 
-            <ul className="mb-6 flex flex-col gap-1.5">
-              {navigationItems
-                .filter(item => item.isAllowed)
-                .map(item => (
-                  <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className={`group relative flex items-center gap-2.5 rounded-xs py-2 px-4 text-gray-800 duration-300 ease-in-out hover:bg-primary-50 hover:rounded-lg hover:text-primary-600 ${
-                        item.isActive
-                          ? 'active bg-primary-50 rounded-lg text-primary-600 font-medium'
-                          : ''
-                      }`}
-                    >
-                      {item.icon}
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-            </ul>
-          </div>
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    onClick={() => setSidebarOpen(false)}
+                    className={`group relative flex items-center gap-2.5 rounded-xs py-2 px-4 text-gray-800 duration-300 ease-in-out hover:bg-primary-50 hover:rounded-lg hover:text-primary-600 ${
+                      isActive
+                        ? 'active bg-primary-50 rounded-lg text-primary-600 font-medium'
+                        : ''
+                    }`}
+                  >
+                    {item.icon}
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </nav>
         {/* <!-- Sidebar Menu --> */}
       </div>

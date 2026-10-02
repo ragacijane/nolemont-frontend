@@ -40,7 +40,12 @@
   "sidebar": {
     "dashboard": "Kontrolna tabla",
     "users": "Korisnici",
-    "warehouse": "Magacin"
+    "tools": "Artikli",
+    "transfers": "Premeštaji",
+    "locations": "Lokacije",
+    "categories": "Kategorije",
+    "settings": "Podešavanja",
+    "inventory_management": "Upravljanje inventarom"
   },
   "profile": {
     "full_name": "Ime i prezime",

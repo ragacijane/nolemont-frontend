@@ -91,7 +91,7 @@ const Header = (props: HeaderProps) => {
             <Image
               width={32}
               height={32}
-              src={'/logo/stahl-und-bau.png'}
+              src={'/images/logo/NoleMont-Logo-133x90.png'}
               alt="Logo"
             />
           </Link>

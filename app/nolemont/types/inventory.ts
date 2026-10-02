@@ -4,33 +4,26 @@ export type InventoryStatus =
   | 'Maintenance'
   | 'Reserved';
 
-export type ToolType =
-  | 'Power Tools'
-  | 'Hand Tools'
-  | 'Measuring Equipment'
-  | 'Safety Equipment'
-  | 'Heavy Machinery';
-
-export type Warehouse =
-  | 'Glavni magacin'
-  | 'Magacin alata'
-  | 'Magacin mernih uredjaja'
-  | 'Soba zastitne opreme'
-  | 'Spoljni plato';
-
 export type InventorySortOption =
   | 'purchaseDateDesc'
   | 'purchaseDateAsc'
   | 'nameAsc'
   | 'nameDesc';
 
-export interface InventoryRow {
+export interface InventoryItem {
   id: string;
   name: string;
-  category: ToolType;
-  warehouse: Warehouse;
-  quantity: number;
-  location: string;
+  brand?: string;
+  modelNumber?: string;
+  catalogNumber?: string;
+  description?: string;
+  categoryId: string;
+  allocations: InventoryAllocation[];
+  powerSourceId: string;
+  toolGroupId: string;
+  toolTypeId: string;
+  impactTypeId: string;
+  imagePath?: string;
   purchaseDate: string;
   vendor: string;
   invoiceNumber: string;
@@ -38,19 +31,45 @@ export interface InventoryRow {
   status: InventoryStatus;
 }
 
-export interface InventoryHeader {
-  key: keyof InventoryRow;
-  label: string;
-  minWidth?: number;
-  align?: 'left' | 'center' | 'right';
+export interface InventoryAllocation {
+  locationId: string;
+  quantity: number;
 }
 
 export interface InventoryFilters {
   search: string;
-  category: ToolType | 'All';
+  categoryId: string;
+  brand: string;
+  powerSourceId: string;
+  toolGroupId: string;
+  toolTypeId: string;
+  impactTypeId: string;
   status: InventoryStatus | 'All';
-  warehouse: Warehouse | 'All';
+  locationId: string;
   sortBy: InventorySortOption;
   page: number;
   rowsPerPage: number;
+}
+
+export const getInventoryQuantity = (item: InventoryItem) =>
+  item.allocations.reduce(
+    (total, allocation) => total + allocation.quantity,
+    0
+  );
+
+/** Brend + model kada postoje, inače naziv artikla (npr. "Makita DDF482"). */
+export const getInventoryDisplayName = (item: InventoryItem) =>
+  [item.brand, item.modelNumber].filter(Boolean).join(' ') || item.name;
+
+export const getInventoryLocationIds = (item: InventoryItem) =>
+  item.allocations
+    .filter(item => item.quantity > 0)
+    .map(item => item.locationId);
+
+export interface InventoryQuery extends InventoryFilters {}
+
+export interface InventoryPage {
+  items: InventoryItem[];
+  total: number;
+  totalAll: number;
 }

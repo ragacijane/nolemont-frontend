@@ -1,7 +1,13 @@
 import React from 'react';
 import { Controller } from 'react-hook-form';
 import TextField, { TextFieldProps } from '@mui/material/TextField';
-import { Role } from 'next-auth';
+
+type ControllerTextFieldValue =
+  | string
+  | number
+  | null
+  | boolean
+  | Record<string, unknown>;
 
 /**
  * Props for the ControllerTextField component
@@ -27,7 +33,7 @@ interface ControllerTextFieldProps {
   /** Custom onChange handler */
   onChange?: (value: any) => void;
   /** Default value for the field */
-  defaultValue?: string | number | null | boolean | Role;
+  defaultValue?: ControllerTextFieldValue;
   /** Function to call when Enter key is pressed */
   onEnter?: () => void;
   /** Whether to auto-focus the field */

@@ -33,15 +33,20 @@
     "sr": "Serbian",
     "de": "German",
     "404_error": "Page not found.",
-    "back": "Back"
-    ,
+    "back": "Back",
     "none": "None",
     "create": "Create",
     "status": "Status"
   },
   "sidebar": {
     "dashboard": "Dashboard",
-    "warehouse": "Warehouse"
+    "tools": "Articles",
+    "transfers": "Transfers",
+    "users": "Users",
+    "locations": "Locations",
+    "categories": "Categories",
+    "settings": "Settings",
+    "inventory_management": "Inventory management"
   },
   "profile": {
     "full_name": "Full Name",
