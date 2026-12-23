@@ -17,8 +17,16 @@ services:
     environment:
       NODE_ENV: development
       PORT: ${PORT:?PORT is required}
-      NEXTAUTH_URL: ${NEXTAUTH_URL}
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://nolemont-api:3005}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
       NEXT_PUBLIC_URL: ${NEXT_PUBLIC_URL}
       OPENAPI_SCHEMA_URL: ${OPENAPI_SCHEMA_URL}
+    networks:
+      - default
+      - nolemont
+
+# Created by the backend's docker-compose (start the backend first).
+networks:
+  nolemont:
+    name: nolemont-net
+    external: true

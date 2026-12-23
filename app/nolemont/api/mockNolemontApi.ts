@@ -3,7 +3,6 @@ import {
   mockBrands,
   mockCategories,
   mockInventoryItems,
-  mockLocations,
   mockUsers,
 } from '@/app/nolemont/data/mockData';
 import {
@@ -13,7 +12,6 @@ import {
   InventoryBrand,
   InventoryCategory,
   InventoryItem,
-  InventoryLocation,
   InventoryQuery,
   NolemontUser,
   ToolCatalogConfig,
@@ -28,16 +26,18 @@ import {
   fileToStoredImage,
   validateImageFile,
 } from '@/app/nolemont/utils/imageUpload';
+// Direktan import (ne preko ./index) da se izbegne kružna zavisnost.
+import { httpLocations } from './httpNolemontApi';
 
 const STORAGE_KEYS = {
-  inventory: 'nolemont.inventory.v1',
+  // v2: lokacije dolaze sa backenda (UUID), stari 'loc-*' podaci se ne koriste.
+  inventory: 'nolemont.inventory.v2',
   users: 'nolemont.users.v1',
-  locations: 'nolemont.locations.v1',
   categories: 'nolemont.categories.v1',
   brands: 'nolemont.brands.v1',
   prefills: 'nolemont.prefills.v1',
   toolCatalogConfig: 'nolemont.tool-catalog-config.v1',
-  transfers: 'nolemont.transfers.v1',
+  transfers: 'nolemont.transfers.v2',
 } as const;
 
 const legacyNames = {
@@ -92,11 +92,7 @@ const migrateInventoryItem = (
   value: unknown,
   enrichFromSeed = false
 ): InventoryItem => {
-  const legacy = value as InventoryItem & {
-    locationId?: string;
-    quantity?: number;
-  };
-  const { locationId, quantity, ...item } = legacy;
+  const item = value as InventoryItem;
   const seedItem = enrichFromSeed
     ? mockInventoryItems.find(candidate => candidate.id === item.id)
     : undefined;
@@ -105,31 +101,11 @@ const migrateInventoryItem = (
     brand: item.brand || seedItem?.brand,
     modelNumber: item.modelNumber || seedItem?.modelNumber,
     allocations:
-      item.allocations?.filter(allocation => allocation.quantity > 0) ??
-      (locationId
-        ? [{ locationId, quantity: Math.max(1, quantity ?? 1) }]
-        : []),
+      item.allocations?.filter(allocation => allocation.quantity > 0) ?? [],
     powerSourceId: item.powerSourceId || seedItem?.powerSourceId || '',
     toolGroupId: item.toolGroupId || seedItem?.toolGroupId || '',
     toolTypeId: item.toolTypeId || seedItem?.toolTypeId || '',
     impactTypeId: item.impactTypeId || seedItem?.impactTypeId || '',
-  };
-};
-
-const migrateLocation = (value: unknown): InventoryLocation => {
-  const legacy = value as InventoryLocation & {
-    warehouse?: string;
-    status?: string;
-  };
-  return {
-    id: legacy.id,
-    code: legacy.code,
-    name: legacy.warehouse
-      ? `${legacy.warehouse} / ${legacy.name}`
-      : legacy.name,
-    primaryContact: legacy.primaryContact ?? '',
-    openedAt: legacy.openedAt ?? '',
-    address: legacy.address ?? '',
   };
 };
 
@@ -167,9 +143,6 @@ const readCollection = <T>(key: string, seed: T[]): T[] => {
           window.localStorage.setItem(key, JSON.stringify(storedItems));
           window.localStorage.setItem(signatureKey, seedSignature);
         }
-      }
-      if (key === STORAGE_KEYS.locations) {
-        storedItems = storedItems.map(item => migrateLocation(item)) as T[];
       }
       if (key === STORAGE_KEYS.categories) {
         storedItems = storedItems.map(item => migrateCategory(item)) as T[];
@@ -372,7 +345,8 @@ const inventoryUsesCategory = (id: string) =>
     item => item.categoryId === id
   );
 
-const inventoryUsesLocation = (id: string) =>
+/** Da li neki mock artikal još ima raspodelu na datoj (backend) lokaciji. */
+export const inventoryUsesLocation = (id: string) =>
   readCollection(STORAGE_KEYS.inventory, mockInventoryItems).some(item =>
     item.allocations.some(allocation => allocation.locationId === id)
   );
@@ -465,32 +439,6 @@ const categories = createResource<InventoryCategory>({
     if (inventoryUsesCategory(id)) {
       throw new Error(
         'Poslovna kategorija se koristi u inventaru i ne može biti obrisana.'
-      );
-    }
-  },
-});
-
-const locations = createResource<InventoryLocation>({
-  key: STORAGE_KEYS.locations,
-  seed: mockLocations,
-  idPrefix: 'loc',
-  validate: (input, items, currentId) => {
-    const current = items.find(item => item.id === currentId);
-    if (current && current.code !== input.code) {
-      throw new Error('Šifra lokacije je stabilna i ne može se menjati.');
-    }
-    assertUnique(
-      items,
-      currentId,
-      item => item.code,
-      input.code,
-      'Lokacija sa ovom šifrom već postoji.'
-    );
-  },
-  beforeRemove: id => {
-    if (inventoryUsesLocation(id)) {
-      throw new Error(
-        'Lokacija se koristi u inventaru i ne može biti obrisana.'
       );
     }
   },
@@ -938,7 +886,7 @@ const listTransfers = async (query: TransferQuery = {}) => {
 const createTransfer = async (input: CreateArticleTransfer) => {
   const inventory = readCollection(STORAGE_KEYS.inventory, mockInventoryItems);
   const transfers = readCollection<ArticleTransfer>(STORAGE_KEYS.transfers, []);
-  const locations = readCollection(STORAGE_KEYS.locations, mockLocations);
+  const locations = await httpLocations.list();
   const articleIndex = inventory.findIndex(item => item.id === input.articleId);
   if (articleIndex < 0) throw new Error('Izabrani artikal ne postoji.');
   if (input.fromLocationId === input.toLocationId) {
@@ -1007,7 +955,11 @@ const createTransfer = async (input: CreateArticleTransfer) => {
   return transfer;
 };
 
-export const mockNolemontApi: NolemontApi = {
+/**
+ * Mock adapter za sve resurse osim lokacija; lokacije dolaze sa backenda
+ * (vidi httpNolemontApi.ts i index.ts).
+ */
+export const mockNolemontApi: Omit<NolemontApi, 'locations'> = {
   inventory: {
     list: listInventory,
     listAll: async () =>
@@ -1023,7 +975,6 @@ export const mockNolemontApi: NolemontApi = {
     create: createTransfer,
   },
   users,
-  locations,
   categories,
   brands,
   prefills: prefillCrud,

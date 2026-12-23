@@ -1,9 +1,10 @@
 # Nolemont frontend
 
-Samostalna Next.js/React aplikacija za evidenciju artikala i opreme. Poslovni
-backend još nije povezan: podaci se trenutno čuvaju u browser `localStorage`-u
-iza tipizovanog API ugovora. UI zato ne zavisi direktno od mock podataka i
-kasnije se može povezati sa HTTP endpointima zamenom adaptera.
+Samostalna Next.js/React aplikacija za evidenciju artikala i opreme. Lokacije
+(centralni magacin i gradilišta) dolaze sa backenda (`/api/v1/locations`); ostali
+podaci se za sada čuvaju u browser `localStorage`-u iza tipizovanog API ugovora.
+UI zato ne zavisi direktno od mock podataka i ostali resursi se mogu povezati sa
+HTTP endpointima zamenom adaptera.
 
 ## Funkcionalnosti
 
@@ -38,18 +39,26 @@ napajanja `Akumulatorski` i režimom `Bez udara`.
 
 ## Čuvanje podataka i premeštaji
 
-Promene artikala, korisnika, lokacija, šifarnika, prefilla i premeštaja čuvaju
-se u `localStorage`. Artikal sadrži listu `{ locationId, quantity }` raspodela;
-ukupna količina se izvodi kao njihov zbir.
+Lokacije se čuvaju u bazi i čitaju preko `httpLocations`
+(`app/nolemont/api/httpNolemontApi.ts`); početne lokacije pravi backend seed
+(`prisma/seed/seed_locations.ts`). Promene artikala, korisnika, šifarnika,
+prefilla i premeštaja i dalje se čuvaju u `localStorage`. Artikal sadrži listu
+`{ locationId, quantity }` raspodela, gde je `locationId` UUID backend lokacije;
+ukupna količina se izvodi kao njihov zbir. Mock artikli su početno raspoređeni
+na centralni magacin (`CENTRAL_WAREHOUSE_LOCATION_ID` u
+`app/nolemont/constants.ts`).
 
 Premeštaj proverava lokacije, pozitivnu celobrojnu količinu i stanje izvora,
 zatim menja obe raspodele i dodaje istorijski zapis. Mock adapter vraća
 prethodno stanje inventara ako upis istorije ne uspe. Pravi backend ovo treba
 da izvrši u jednoj transakciji baze podataka.
 
-Brisanje korišćene poslovne kategorije ili lokacije nije dozvoljeno. Postojeći
-lokalni podaci iz ranijeg modela sa jednom lokacijom automatski se prevode u
-listu raspodela pri čitanju.
+Brisanje korišćene poslovne kategorije ili lokacije nije dozvoljeno. Za
+lokaciju se prvo proverava da li neki mock artikal još ima raspodelu na njoj
+(`api/index.ts`), a backend vraća `409` ako je lokacija vezana za stanje,
+serijske brojeve, premeštaje ili prefill. Ključevi `nolemont.inventory.v2` i
+`nolemont.transfers.v2` zamenili su v1, pa se stari lokalni podaci sa `loc-*`
+lokacijama više ne čitaju.
 
 ## Tehnologije
 
@@ -68,19 +77,28 @@ cp .env.example .env
 npm run dev
 ```
 
-Aplikacija je dostupna na `http://localhost:3000` ako port nije drugačije
-podešen. Minimalne promenljive za lokalni login su:
+Login ide preko backenda (`POST /api/v1/auth/signin`), koji postavlja httpOnly
+`access_token` i `refresh_token` kolačiće. Browser zove `/api/v1/*` na adresi
+frontenda, a Next.js (`rewrites` u `next.config.js`) to prosleđuje na
+`API_INTERNAL_URL`, pa su kolačići first-party i nema CORS-a.
 
 ```dotenv
-NEXTAUTH_URL=http://localhost:3000
-NEXTAUTH_SECRET=replace-with-a-long-random-value
-APP_LOGIN_USERNAME=admin
-APP_LOGIN_PASSWORD=change-me
-APP_LOGIN_NAME=Nolemont Admin
+NEXT_PUBLIC_API_URL=/api/v1
+API_INTERNAL_URL=http://localhost:3005   # u Dockeru: http://nolemont-api:3005
+OPENAPI_SCHEMA_URL=http://localhost:3005/api/docs-json
 ```
 
-`NEXT_PUBLIC_API_URL` trenutno nije potreban Nolemont modulu. Biće korišćen
-kada se uključi HTTP adapter.
+### Docker (lokalno, zajedno sa backendom)
+
+Backend compose pravi mrežu `nolemont-net`, pa njega pokreni prvi:
+
+```bash
+cd ../nolemont-backend && docker compose up -d --build
+cd ../nolemont-frontend && docker compose up -d --build
+```
+
+Frontend je na `http://localhost:3020`, a superadmin nalog je iz backend
+`.env` (`SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD`).
 
 ## Rute
 
@@ -109,8 +127,9 @@ ne definiše sa backendom i pravima pristupa.
 app/nolemont/
 ├── api/
 │   ├── contracts.ts        # ugovor koji koriste UI i data adapteri
+│   ├── httpNolemontApi.ts  # HTTP adapter (za sada samo lokacije)
 │   ├── index.ts            # jedina API ulazna tačka za UI
-│   └── mockNolemontApi.ts  # localStorage implementacija i migracije
+│   └── mockNolemontApi.ts  # localStorage implementacija ostalih resursa
 ├── components/             # tabele, filteri, dijalozi i zajedničke akcije
 ├── data/mockData.ts        # početni razvojni podaci
 ├── data/toolCatalog.ts     # statički Makita/Hilti prefill katalog
@@ -124,12 +143,16 @@ Stranice ne importuju mock podatke direktno. Koriste `nolemontApi` iz
 
 ## Povezivanje budućeg backenda
 
-1. Napraviti `httpNolemontApi.ts` koji implementira `NolemontApi` iz
-   `api/contracts.ts`.
-2. Mapirati inventar, premeštaje, korisnike, lokacije i šifarnike na stvarne
-   endpoint-e.
-3. U `api/index.ts` izabrati HTTP umesto mock adaptera.
+1. Osvežiti tipove sa backenda: `npm run api:nolemont:types` (čita
+   `OPENAPI_SCHEMA_URL`, podrazumevano `http://localhost:3005/api/docs-json`, i
+   piše `core/api-types/nolemont-openapi.json` i `nolemont.generated.ts`).
+2. U `api/httpNolemontApi.ts` dodati resurs po uzoru na `httpLocations`
+   (tipovi iz `components['schemas']`, mapiranje na FE tip).
+3. U `api/index.ts` zameniti mock resurs HTTP resursom.
 4. Premeštaj i istoriju na backendu izvršiti u jednoj transakciji.
+
+Lokacije su već prebačene; inventar, premeštaji, korisnici i šifarnici su
+sledeći.
 
 Primer dela adaptera:
 
@@ -170,6 +193,79 @@ npm run build
 
 Produkcioni Next.js build koristi `output: 'standalone'`. Docker deployment je
 definisan u `docker-compose.prod.yml`, a vrednosti se prosleđuju kroz `.env`.
+
+## Docker deployment na produkcioni server
+
+Trenutna lokalna konfiguracija koristi port `3020` i lokalni backend:
+
+```dotenv
+PORT=3020
+APP_ENVIRONMENT=local
+NEXT_PUBLIC_API_URL=/api/v1
+API_INTERNAL_URL=http://nolemont-api:3005
+NEXT_PUBLIC_URL=http://localhost:3020
+OPENAPI_SCHEMA_URL=http://localhost:3005/api/docs-json
+DOCKER_IMAGE=nolemont-frontend:prod
+```
+
+`NEXTAUTH_SECRET`, `APP_LOGIN_PASSWORD` i ostale tajne ostaju samo u `.env` i
+ne upisuju se u dokumentaciju niti commit-uju u Git.
+
+Za server `142.93.167.59` prvo napravi produkcioni image lokalno. Vrednost
+`NEXT_PUBLIC_API_URL` mora biti adresa backend-a dostupna iz browsera; ne sme
+ostati `localhost` ako backend nije na računaru korisnika:
+
+```bash
+cd /Users/zentrix/Projects/nolemont-frontend
+
+docker build \
+  --build-arg NEXT_PUBLIC_API_URL="https://API-DOMEN/api/v1" \
+  --build-arg NEXT_PUBLIC_URL="http://142.93.167.59:3020" \
+  -t nolemont-frontend:prod .
+
+docker save nolemont-frontend:prod -o nolemont-frontend.tar
+```
+
+Pošto `.env` već postoji na serveru, kopiraj samo image i Compose fajl:
+
+```bash
+scp nolemont-frontend.tar docker-compose.prod.yml \
+  root@142.93.167.59:/root/apps/nolemont-deploy/
+```
+
+Pre pokretanja proveri da postojeći serverski `.env` sadrži produkcione
+vrednosti i da `DOCKER_IMAGE` nema razmak na kraju:
+
+```dotenv
+PORT=3020
+APP_ENVIRONMENT=production
+DOCKER_IMAGE=nolemont-frontend:prod
+NEXTAUTH_URL=http://142.93.167.59:3020
+NEXTAUTH_SECRET=<dugacak-produkcioni-secret>
+APP_LOGIN_USERNAME=admin
+APP_LOGIN_PASSWORD=<produkcijska-lozinka>
+NEXT_PUBLIC_API_URL=https://API-DOMEN/api/v1
+NEXT_PUBLIC_URL=http://142.93.167.59:3020
+API_URL=https://API-DOMEN/api/v1
+OPENAPI_SCHEMA_URL=https://API-DOMEN/api/v1-json
+```
+
+Učitavanje image-a i pokretanje aplikacije:
+
+```bash
+ssh root@142.93.167.59
+cd /root/apps/nolemont-deploy
+
+docker load -i nolemont-frontend.tar
+docker compose --env-file .env -f docker-compose.prod.yml up -d --force-recreate
+
+docker compose -f docker-compose.prod.yml ps
+docker logs -f nolemont-frontend-app
+```
+
+Aplikacija je dostupna na `http://142.93.167.59:3020`. Posle svake promene
+`NEXT_PUBLIC_*` vrednosti moraš ponovo uraditi `docker build` i `docker save`,
+jer se te vrednosti ugrađuju tokom Next.js builda.
 
 ## Nasleđeni starter moduli
 

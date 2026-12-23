@@ -43,3 +43,7 @@ export const SORT_LABELS: Record<InventorySortOption, string> = {
   nameAsc: 'Naziv - A-Z',
   nameDesc: 'Naziv - Z-A',
 };
+
+/** Id centralnog magacina iz backend seed-a (prisma/seed/seed_locations.ts). */
+export const CENTRAL_WAREHOUSE_LOCATION_ID =
+  'c89e9e66-a2a6-5c62-beb0-0293dc55ddd8';

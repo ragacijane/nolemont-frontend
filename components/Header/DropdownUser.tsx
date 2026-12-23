@@ -1,22 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
-import { signOut, useSession } from 'next-auth/react';
 import { useTranslation } from 'react-i18next';
 import { useCurrentUser } from '@/components/auth/CurrentUserProvider';
 
 const DropdownUser = () => {
   const { t } = useTranslation();
-  const { data: session } = useSession();
-  const { currentUser } = useCurrentUser();
+  const { currentUser, signOut } = useCurrentUser();
 
-  const user = session?.user;
   const userRole = currentUser?.role;
   const fullName = [currentUser?.firstName, currentUser?.lastName]
     .filter(Boolean)
     .join(' ');
-  const displayName =
-    fullName || currentUser?.name || user?.name || user?.email;
+  const displayName = fullName || currentUser?.name || currentUser?.email;
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
   const trigger = useRef<HTMLAnchorElement | null>(null);
@@ -54,9 +50,7 @@ const DropdownUser = () => {
   });
 
   const handleSignOut = async () => {
-    await signOut({
-      callbackUrl: `${process.env.NEXT_PUBLIC_URL}/signin`,
-    });
+    await signOut();
   };
 
   return (

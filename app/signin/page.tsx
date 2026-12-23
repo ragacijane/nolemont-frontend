@@ -1,72 +1,50 @@
 'use client';
-import { signIn, useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import Image from 'next/image';
 import { useCurrentUser } from '@/components/auth/CurrentUserProvider';
 
+const DEFAULT_REDIRECT_PATH = '/nolemont';
+
+const resolveRedirectTarget = () => {
+  const callbackUrl = new URL(window.location.href).searchParams.get(
+    'callbackUrl'
+  );
+
+  // Only allow same-site relative paths.
+  if (
+    callbackUrl == null ||
+    !callbackUrl.startsWith('/') ||
+    callbackUrl.startsWith('//') ||
+    callbackUrl === '/' ||
+    callbackUrl.startsWith('/signin') ||
+    callbackUrl.includes('/users')
+  ) {
+    return DEFAULT_REDIRECT_PATH;
+  }
+
+  return callbackUrl;
+};
+
 export default function SignIn() {
   const router = useRouter();
-  const { status } = useSession();
-  const { currentUser, isSessionLoading, isCurrentUserLoading, isAuthReady } =
-    useCurrentUser();
-  const [data, setData] = useState<{ username: string; password: string }>({
-    username: '',
+  const { signIn } = useCurrentUser();
+  const [data, setData] = useState<{ email: string; password: string }>({
+    email: '',
     password: '',
   });
-  const [isSubmittingSignIn, setIsSubmittingSignIn] = useState(false);
-  const [postLoginRedirect, setPostLoginRedirect] = useState<string | null>(
-    null
-  );
-  const isSignInInProgress =
-    isSubmittingSignIn || isSessionLoading || isCurrentUserLoading;
-
-  const resolveRedirectTarget = () => {
-    const urlObject = new URL(window.location.href);
-    const callbackUrl = urlObject.searchParams.get('callbackUrl');
-
-    if (
-      callbackUrl == null ||
-      callbackUrl === '/' ||
-      callbackUrl.includes('/users')
-    ) {
-      return '/nolemont';
-    }
-
-    return callbackUrl;
-  };
-
-  useEffect(() => {
-    if (status !== 'authenticated') return;
-    if (!isAuthReady || !currentUser || !postLoginRedirect) return;
-
-    router.push(postLoginRedirect);
-  }, [status, isAuthReady, currentUser, postLoginRedirect, router]);
-
-  useEffect(() => {
-    if (status === 'unauthenticated' && postLoginRedirect) {
-      setIsSubmittingSignIn(false);
-      setPostLoginRedirect(null);
-    }
-  }, [status, postLoginRedirect]);
+  const [isSignInInProgress, setIsSignInInProgress] = useState(false);
 
   const signInUser = async (e: FormEvent) => {
     e.preventDefault();
-    setIsSubmittingSignIn(true);
+    setIsSignInInProgress(true);
 
-    const signInResult = await signIn('credentials', {
-      ...data,
-      redirect: false,
-    });
-
-    const redirectTarget = resolveRedirectTarget();
-
-    if (signInResult?.error == null) {
-      setPostLoginRedirect(redirectTarget);
-    } else {
-      setIsSubmittingSignIn(false);
-      setPostLoginRedirect(null);
-      router.push('/signin');
+    try {
+      await signIn(data.email.trim(), data.password);
+      router.push(resolveRedirectTarget());
+    } catch {
+      // The API client already shows the error message.
+      setIsSignInInProgress(false);
     }
   };
 
@@ -94,21 +72,22 @@ export default function SignIn() {
             <form className="space-y-4 md:space-y-6" onSubmit={signInUser}>
               <div>
                 <label
-                  htmlFor="username"
+                  htmlFor="email"
                   className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
                 >
-                  Username
+                  Email
                 </label>
                 <input
-                  type="text"
-                  name="username"
-                  id="username"
-                  value={data.username}
+                  type="email"
+                  name="email"
+                  id="email"
+                  autoComplete="username"
+                  value={data.email}
                   onChange={e => {
-                    setData({ ...data, username: e.target.value });
+                    setData({ ...data, email: e.target.value });
                   }}
                   className="bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-600 focus:border-primary-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
-                  placeholder="admin"
+                  placeholder="admin@nolemont.rs"
                   required
                 />
               </div>
@@ -123,6 +102,7 @@ export default function SignIn() {
                   type="password"
                   name="password"
                   id="password"
+                  autoComplete="current-password"
                   value={data.password}
                   onChange={e => {
                     setData({ ...data, password: e.target.value });

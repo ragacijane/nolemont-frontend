@@ -7,7 +7,7 @@ import React, { useEffect, useState } from 'react';
 import Loader from '@/components/common/Loader';
 import GlobalProvider from '@/context';
 import { PreviousPageValidator } from '@/components/common/PreviousPageValidator/PreviousPageValidator';
-import NextAuthProvider from '@/components/auth/NextAuthProvider';
+import AuthProvider from '@/components/auth/AuthProvider';
 
 export default function RootLayout({
   children,
@@ -27,11 +27,11 @@ export default function RootLayout({
           {loading ? (
             <Loader />
           ) : (
-            <NextAuthProvider>
+            <AuthProvider>
               <GlobalProvider>
                 <PreviousPageValidator>{children}</PreviousPageValidator>
               </GlobalProvider>
-            </NextAuthProvider>
+            </AuthProvider>
           )}
         </ThemeProvider>
       </body>

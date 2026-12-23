@@ -1,4 +1,7 @@
+import { nolemontApi } from '@/app/nolemont/api';
+import { httpLocations } from '@/app/nolemont/api/httpNolemontApi';
 import { mockNolemontApi } from '@/app/nolemont/api/mockNolemontApi';
+import { CENTRAL_WAREHOUSE_LOCATION_ID } from '@/app/nolemont/constants';
 import { toolCatalogPrefills } from '@/app/nolemont/data/toolCatalog';
 import { mockInventoryItems } from '@/app/nolemont/data/mockData';
 
@@ -6,6 +9,19 @@ jest.mock('@/app/nolemont/utils/imageUpload', () => ({
   ...jest.requireActual('@/app/nolemont/utils/imageUpload'),
   fileToStoredImage: jest.fn(async () => 'data:image/webp;base64,TESTIMAGE'),
 }));
+
+jest.mock('@/app/nolemont/api/httpNolemontApi', () => ({
+  ...jest.requireActual('@/app/nolemont/api/httpNolemontApi'),
+  httpLocations: {
+    list: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    remove: jest.fn(),
+  },
+}));
+
+const SITE_LOCATION_ID = '8987de30-5694-531a-afbc-a0e5a3094057';
+const mockedHttpLocations = httpLocations as jest.Mocked<typeof httpLocations>;
 
 describe('mockNolemontApi', () => {
   const filterDefaults = {
@@ -17,6 +33,25 @@ describe('mockNolemontApi', () => {
   } as const;
   beforeEach(() => {
     localStorage.clear();
+    jest.clearAllMocks();
+    mockedHttpLocations.list.mockResolvedValue([
+      {
+        id: CENTRAL_WAREHOUSE_LOCATION_ID,
+        code: 'CM',
+        name: 'Centralni magacin',
+        primaryContact: '',
+        openedAt: '',
+        address: '',
+      },
+      {
+        id: SITE_LOCATION_ID,
+        code: 'TI-BOYSEN',
+        name: 'TI_Boysen',
+        primaryContact: '',
+        openedAt: '',
+        address: '',
+      },
+    ]);
   });
 
   it('creates and updates a category through the API contract', async () => {
@@ -51,9 +86,32 @@ describe('mockNolemontApi', () => {
     await expect(
       mockNolemontApi.categories.remove('cat-power')
     ).rejects.toThrow('Poslovna kategorija se koristi u inventaru');
-    await expect(mockNolemontApi.locations.remove('loc-a-02')).rejects.toThrow(
-      'Lokacija se koristi u inventaru'
-    );
+    await expect(
+      nolemontApi.locations.remove(CENTRAL_WAREHOUSE_LOCATION_ID)
+    ).rejects.toThrow('Lokacija se koristi u inventaru');
+    expect(mockedHttpLocations.remove).not.toHaveBeenCalled();
+  });
+
+  it('deletes an unused location through the backend', async () => {
+    mockedHttpLocations.remove.mockResolvedValueOnce();
+
+    await nolemontApi.locations.remove(SITE_LOCATION_ID);
+
+    expect(mockedHttpLocations.remove).toHaveBeenCalledWith(SITE_LOCATION_ID);
+  });
+
+  it('rejects a transfer to a location the backend does not know', async () => {
+    await expect(
+      mockNolemontApi.transfers.create({
+        articleId: 'NM-001',
+        fromLocationId: CENTRAL_WAREHOUSE_LOCATION_ID,
+        toLocationId: '00000000-0000-0000-0000-000000000000',
+        quantity: 1,
+        date: '2026-09-21',
+        note: '',
+        createdBy: 'Tester',
+      })
+    ).rejects.toThrow('Odredišna lokacija ne postoji.');
   });
 
   it('filters and paginates inventory', async () => {
@@ -93,7 +151,7 @@ describe('mockNolemontApi', () => {
   it('enriches legacy seeded articles with brand and technical classification', async () => {
     const bosch = mockInventoryItems.find(item => item.id === 'NM-001');
     localStorage.setItem(
-      'nolemont.inventory.v1',
+      'nolemont.inventory.v2',
       JSON.stringify([
         {
           ...bosch,
@@ -137,7 +195,7 @@ describe('mockNolemontApi', () => {
       modelNumber: 'CUSTOM-100',
       catalogNumber: '',
       categoryId: 'cat-power',
-      allocations: [{ locationId: 'loc-a-02', quantity: 3 }],
+      allocations: [{ locationId: CENTRAL_WAREHOUSE_LOCATION_ID, quantity: 3 }],
       powerSourceId: '',
       toolGroupId: '',
       toolTypeId: '',
@@ -171,7 +229,7 @@ describe('mockNolemontApi', () => {
     const updated = await mockNolemontApi.inventory.get('NM-CUSTOM-01');
     expect(updated).toMatchObject({
       id: 'NM-CUSTOM-01',
-      allocations: [{ locationId: 'loc-a-02', quantity: 3 }],
+      allocations: [{ locationId: CENTRAL_WAREHOUSE_LOCATION_ID, quantity: 3 }],
       status: 'In Use',
     });
   });
@@ -274,14 +332,14 @@ describe('mockNolemontApi', () => {
   it('atomically moves stock and keeps immutable transfer history', async () => {
     const before = await mockNolemontApi.inventory.get('NM-001');
     expect(before?.allocations).toContainEqual({
-      locationId: 'loc-a-02',
+      locationId: CENTRAL_WAREHOUSE_LOCATION_ID,
       quantity: 6,
     });
 
     const transfer = await mockNolemontApi.transfers.create({
       articleId: 'NM-001',
-      fromLocationId: 'loc-a-02',
-      toLocationId: 'loc-b-01',
+      fromLocationId: CENTRAL_WAREHOUSE_LOCATION_ID,
+      toLocationId: SITE_LOCATION_ID,
       quantity: 2,
       date: '2026-09-21',
       note: 'Test premeštaj',
@@ -291,8 +349,8 @@ describe('mockNolemontApi', () => {
     const after = await mockNolemontApi.inventory.get('NM-001');
     expect(after?.allocations).toEqual(
       expect.arrayContaining([
-        { locationId: 'loc-a-02', quantity: 4 },
-        { locationId: 'loc-b-01', quantity: 2 },
+        { locationId: CENTRAL_WAREHOUSE_LOCATION_ID, quantity: 4 },
+        { locationId: SITE_LOCATION_ID, quantity: 2 },
       ])
     );
     expect(
@@ -301,8 +359,8 @@ describe('mockNolemontApi', () => {
     await expect(
       mockNolemontApi.transfers.create({
         articleId: 'NM-001',
-        fromLocationId: 'loc-a-02',
-        toLocationId: 'loc-b-01',
+        fromLocationId: CENTRAL_WAREHOUSE_LOCATION_ID,
+        toLocationId: SITE_LOCATION_ID,
         quantity: 99,
         date: '2026-09-21',
         note: '',
@@ -319,7 +377,9 @@ describe('mockNolemontApi', () => {
       modelNumber: 'DDF482',
       catalogNumber: '',
       categoryId: 'cat-power',
-      allocations: [{ locationId: 'loc-a-02', quantity: 10 }],
+      allocations: [
+        { locationId: CENTRAL_WAREHOUSE_LOCATION_ID, quantity: 10 },
+      ],
       powerSourceId: 'battery',
       toolGroupId: 'drilling-fastening',
       toolTypeId: 'drill-driver',
@@ -332,8 +392,8 @@ describe('mockNolemontApi', () => {
     });
     await mockNolemontApi.transfers.create({
       articleId: 'NM-DDF482',
-      fromLocationId: 'loc-a-02',
-      toLocationId: 'loc-b-01',
+      fromLocationId: CENTRAL_WAREHOUSE_LOCATION_ID,
+      toLocationId: SITE_LOCATION_ID,
       quantity: 5,
       date: '2026-09-21',
       note: '',
@@ -342,8 +402,8 @@ describe('mockNolemontApi', () => {
 
     const article = await mockNolemontApi.inventory.get('NM-DDF482');
     expect(article?.allocations).toEqual([
-      { locationId: 'loc-a-02', quantity: 5 },
-      { locationId: 'loc-b-01', quantity: 5 },
+      { locationId: CENTRAL_WAREHOUSE_LOCATION_ID, quantity: 5 },
+      { locationId: SITE_LOCATION_ID, quantity: 5 },
     ]);
     expect(
       article?.allocations.reduce((sum, row) => sum + row.quantity, 0)
@@ -357,7 +417,7 @@ describe('mockNolemontApi', () => {
       brand: 'Makita',
       modelNumber: 'DEL-1',
       categoryId: 'cat-power',
-      allocations: [{ locationId: 'loc-a-02', quantity: 2 }],
+      allocations: [{ locationId: CENTRAL_WAREHOUSE_LOCATION_ID, quantity: 2 }],
       powerSourceId: '',
       toolGroupId: '',
       toolTypeId: '',
@@ -379,8 +439,8 @@ describe('mockNolemontApi', () => {
       await mockNolemontApi.inventory.create(article);
       await mockNolemontApi.transfers.create({
         articleId: article.id,
-        fromLocationId: 'loc-a-02',
-        toLocationId: 'loc-b-01',
+        fromLocationId: CENTRAL_WAREHOUSE_LOCATION_ID,
+        toLocationId: SITE_LOCATION_ID,
         quantity: 1,
         date: '2026-09-21',
         note: '',
@@ -458,7 +518,9 @@ describe('mockNolemontApi', () => {
         brand: 'Makita',
         modelNumber: 'DDF482',
         categoryId: 'cat-power',
-        allocations: [{ locationId: 'loc-a-02', quantity: 1 }],
+        allocations: [
+          { locationId: CENTRAL_WAREHOUSE_LOCATION_ID, quantity: 1 },
+        ],
         powerSourceId: '',
         toolGroupId: '',
         toolTypeId: '',

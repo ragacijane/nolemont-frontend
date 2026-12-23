@@ -1,55 +1,99 @@
-import axios, { AxiosError, AxiosRequestConfig } from 'axios';
-import { getSession } from 'next-auth/react';
+import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import toast from 'react-hot-toast';
 import { ErrorResponseDto } from '../core/api-types';
 
-//TODO - fix this any
-const onRequest = async (request: AxiosRequestConfig): Promise<any> => {
-  const session = await getSession();
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** Do not show an error toast for this request. */
+    skipErrorToast?: boolean;
+    /** Do not try to refresh the session or redirect when this request returns 401. */
+    skipAuthRefresh?: boolean;
+  }
+}
 
-  if (session) {
-    request.headers = {
-      ...request.headers,
-      Authorization: `Bearer ${session.accessToken}`,
-    };
+type RetriableRequestConfig = InternalAxiosRequestConfig & {
+  _authRetried?: boolean;
+};
+
+export const SIGNIN_PATH = '/signin';
+
+const isOnSignInPage = () =>
+  typeof window !== 'undefined' && window.location.pathname === SIGNIN_PATH;
+
+/**
+ * Requests go to `/api/v1` on the frontend origin and Next.js forwards them to
+ * the backend (see `rewrites` in next.config.js), so the backend's httpOnly
+ * auth cookies stay first-party.
+ */
+export const axiosInstance = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_API_URL || '/api/v1',
+  withCredentials: true,
+});
+
+let refreshRequest: Promise<void> | null = null;
+
+/** Refreshes the auth cookies once, even when several requests fail together. */
+const refreshSession = () => {
+  if (!refreshRequest) {
+    refreshRequest = axiosInstance
+      .get('/auth/refresh', { skipAuthRefresh: true, skipErrorToast: true })
+      .then(() => undefined)
+      .finally(() => {
+        refreshRequest = null;
+      });
   }
 
-  return request;
+  return refreshRequest;
 };
 
-const onRequestError = (error: AxiosError): Promise<AxiosError> => {
-  return Promise.reject(error);
+const showErrorToast = (error: AxiosError) => {
+  if (typeof window === 'undefined' || error.config?.skipErrorToast) {
+    return;
+  }
+
+  if (!error.response) {
+    toast.error('Network error or server unavailable');
+    return;
+  }
+
+  const data = error.response.data as ErrorResponseDto | undefined;
+
+  if (data?.message) {
+    toast.error(data.message);
+  } else if (data?.errors && data.errors.length > 0) {
+    toast.error(data.errors[0]);
+  } else {
+    toast.error('An unexpected error occurred');
+  }
 };
 
-const onResponseError = (error: AxiosError): Promise<AxiosError> => {
-  const pathname =
-    typeof window !== 'undefined' ? window.location.pathname : '';
-  const isPublicAuthRoute = pathname === '/signin';
+const onResponseError = async (error: AxiosError): Promise<unknown> => {
+  const config = error.config as RetriableRequestConfig | undefined;
+  const isUnauthorized = error.response?.status === 401;
 
-  if (typeof window !== 'undefined') {
-    if (error.response) {
-      const data = error.response.data as ErrorResponseDto;
-      if (data && data.message) {
-        toast.error(data.message);
-      } else if (data && data.errors && data.errors.length > 0) {
-        toast.error(data.errors[0]);
-      } else {
-        toast.error('An unexpected error occurred');
-      }
-    } else {
-      toast.error('Network error or server unavailable');
+  if (
+    isUnauthorized &&
+    config &&
+    !config.skipAuthRefresh &&
+    !config._authRetried
+  ) {
+    config._authRetried = true;
+
+    try {
+      await refreshSession();
+      return axiosInstance(config);
+    } catch {
+      // Refresh failed: continue with the normal 401 handling below.
     }
   }
 
-  if (error.response && error.response.status === 401 && !isPublicAuthRoute) {
-    window.location.href = '/signin';
+  showErrorToast(error);
+
+  if (isUnauthorized && !config?.skipAuthRefresh && !isOnSignInPage()) {
+    window.location.href = SIGNIN_PATH;
   }
+
   return Promise.reject(error);
 };
 
-export const axiosInstance = axios.create({
-  baseURL: `${process.env.NEXT_PUBLIC_API_URL}`,
-});
-
-axiosInstance.interceptors.request.use(onRequest, onRequestError);
 axiosInstance.interceptors.response.use(response => response, onResponseError);
