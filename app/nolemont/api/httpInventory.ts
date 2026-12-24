@@ -172,6 +172,7 @@ export const httpTransfers: NolemontApi['transfers'] = {
       })
     );
   },
+  discard: id => removeRequest(`/transfers/${id}`),
 };
 
 const toDeliveryNote = ({
@@ -196,6 +197,15 @@ export const httpDeliveryNotes: NolemontApi['deliveryNotes'] = {
   async create(input) {
     return toDeliveryNote(
       await request({ method: 'post', url: '/delivery-notes', data: input })
+    );
+  },
+  async update(id, input) {
+    return toDeliveryNote(
+      await request({
+        method: 'patch',
+        url: `/delivery-notes/${id}`,
+        data: input,
+      })
     );
   },
 };

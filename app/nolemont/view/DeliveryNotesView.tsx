@@ -4,6 +4,7 @@ import { describeLoadError } from '@/app/nolemont/utils/loadError';
 import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import TableViewOutlinedIcon from '@mui/icons-material/TableViewOutlined';
@@ -25,6 +26,9 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import toast from 'react-hot-toast';
+import { usePermissions } from '@/components/auth/usePermissions';
+import EditDeliveryNoteDialog from '@/app/nolemont/components/EditDeliveryNoteDialog';
 import {
   TableActionsCell,
   TableActionsHeadCell,
@@ -62,6 +66,8 @@ export default function DeliveryNotesView() {
   const [search, setSearch] = useState('');
   const [locationId, setLocationId] = useState('All');
   const [loading, setLoading] = useState(true);
+  const [editedNote, setEditedNote] = useState<DeliveryNote | null>(null);
+  const canEdit = usePermissions().can('PERM_TRANSFER_CREATE');
   const [error, setError] = useState<string | null>(null);
   const { download, downloadingId } = useDeliveryNoteDownload();
   const debouncedSearch = useDebouncedValue(search);
@@ -238,8 +244,19 @@ export default function DeliveryNotesView() {
                             <TableIconButton
                               label={t('delivery_notes.view_and_print')}
                               icon={VisibilityOutlinedIcon}
-                              onClick={open}
+                              onClick={() =>
+                                router.push(
+                                  `/delivery-notes/${note.id}/preview`
+                                )
+                              }
                             />
+                            {canEdit && (
+                              <TableIconButton
+                                label={t('common.edit')}
+                                icon={EditOutlinedIcon}
+                                onClick={() => setEditedNote(note)}
+                              />
+                            )}
                             <TableIconButton
                               label={t('delivery_notes.download_pdf')}
                               icon={PictureAsPdfOutlinedIcon}
@@ -263,6 +280,17 @@ export default function DeliveryNotesView() {
           )}
         </Paper>
       </Stack>
+      <EditDeliveryNoteDialog
+        note={editedNote}
+        onClose={() => setEditedNote(null)}
+        onSaved={saved => {
+          setNotes(previous =>
+            previous.map(item => (item.id === saved.id ? saved : item))
+          );
+          setEditedNote(null);
+          toast.success(t('delivery_notes.saved', { number: saved.number }));
+        }}
+      />
     </Box>
   );
 }

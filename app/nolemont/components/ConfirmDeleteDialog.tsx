@@ -23,6 +23,10 @@ export interface ConfirmDeleteDialogProps {
   entityName: string;
   /** Extra label under the name, e.g. "ID: NM-001". */
   entityMeta?: string;
+  /** Text of the confirm button, "delete" by default. */
+  confirmLabel?: string;
+  /** Leaves out the warning that the action cannot be undone. */
+  reversible?: boolean;
   loading?: boolean;
   /** Delete error (e.g. a business rule); the dialog stays open. */
   error?: string | null;
@@ -36,6 +40,8 @@ export default function ConfirmDeleteDialog({
   description,
   entityName,
   entityMeta,
+  confirmLabel,
+  reversible = false,
   loading = false,
   error,
   onConfirm,
@@ -70,7 +76,7 @@ export default function ConfirmDeleteDialog({
           </Box>
           <DialogContentText>
             {description ?? t('common.delete_question')}{' '}
-            {t('common.cannot_be_undone')}
+            {!reversible && t('common.cannot_be_undone')}
           </DialogContentText>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
@@ -88,7 +94,7 @@ export default function ConfirmDeleteDialog({
             loading ? <CircularProgress size={16} color="inherit" /> : undefined
           }
         >
-          {t('common.confirm_delete')}
+          {confirmLabel ?? t('common.confirm_delete')}
         </Button>
       </DialogActions>
     </Dialog>

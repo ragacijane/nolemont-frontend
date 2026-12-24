@@ -24,6 +24,7 @@ import {
   ToolGroupConfig,
   ToolTypeConfig,
   TransferQuery,
+  UpdateDeliveryNote,
 } from '@/app/nolemont/types';
 
 export interface CrudResource<T extends EntityRecord> {
@@ -59,11 +60,14 @@ export interface NolemontApi {
   transfers: {
     list(query?: TransferQuery): Promise<ArticleTransfer[]>;
     create(input: CreateArticleTransfer): Promise<ArticleTransfer>;
+    /** Returns the tools to the source; only without a delivery note. */
+    discard(id: string): Promise<void>;
   };
   deliveryNotes: {
     list(query?: DeliveryNoteQuery): Promise<DeliveryNote[]>;
     get(id: string): Promise<DeliveryNote>;
     create(input: CreateDeliveryNote): Promise<DeliveryNote>;
+    update(id: string, input: UpdateDeliveryNote): Promise<DeliveryNote>;
   };
   users: CrudResource<NolemontUser>;
   roles: { list(): Promise<NolemontRole[]> };

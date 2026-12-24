@@ -25,7 +25,7 @@ jest.mock('@/app/nolemont/api', () => ({
   nolemontApi: {
     inventory: { listAll: jest.fn().mockResolvedValue([]) },
     locations: { list: jest.fn().mockResolvedValue([]) },
-    transfers: { list: jest.fn() },
+    transfers: { list: jest.fn(), discard: jest.fn() },
     deliveryNotes: { create: jest.fn() },
   },
 }));
@@ -35,6 +35,7 @@ jest.mock('@/app/nolemont/api', () => ({
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const listTransfers = nolemontApi.transfers.list as jest.Mock;
+const discardTransfer = nolemontApi.transfers.discard as jest.Mock;
 const createNote = nolemontApi.deliveryNotes.create as jest.Mock;
 
 const flush = () =>
@@ -126,6 +127,37 @@ describe('TransfersView', () => {
     expect(button(container, 'Kreiraj otpremnicu (1)')).toBeDefined();
   });
 
+  it('discards a transfer after a confirmation', async () => {
+    discardTransfer.mockReset().mockResolvedValue(undefined);
+    await click(
+      container.querySelector('button[aria-label="Odbaci premeštaj"]')
+    );
+    expect(discardTransfer).not.toHaveBeenCalled();
+
+    const dialog = document.body.querySelector(
+      '[role="dialog"]'
+    ) as HTMLElement;
+    expect(dialog.textContent).toContain('SN-1');
+    listTransfers.mockClear();
+    await click(button(dialog, 'Odbaci'));
+
+    expect(discardTransfer).toHaveBeenCalledWith('1');
+    expect(listTransfers).toHaveBeenCalled();
+  });
+
+  it('does not discard a transfer that has a delivery note', async () => {
+    listTransfers.mockResolvedValue([
+      makeTransfer('1', { deliveryNote: { id: 'note-1', number: '1/2026' } }),
+    ]);
+    await act(async () => root.render(<TransfersView key="with-note" />));
+    await flush();
+
+    const action = container.querySelector(
+      'button[aria-label^="Premeštaj je na otpremnici 1/2026"]'
+    ) as HTMLButtonElement;
+    expect(action.disabled).toBe(true);
+  });
+
   it('offers no actions to a user who may only read transfers', async () => {
     mockPermissions = ['PERM_TRANSFER_READ'];
     await act(async () => root.render(<TransfersView key="read-only" />));
@@ -136,5 +168,8 @@ describe('TransfersView', () => {
     expect(button(container, 'Kreiraj otpremnicu')).toBeUndefined();
     expect(button(container, 'Novo premeštanje')).toBeUndefined();
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(
+      container.querySelector('button[aria-label="Odbaci premeštaj"]')
+    ).toBeNull();
   });
 });

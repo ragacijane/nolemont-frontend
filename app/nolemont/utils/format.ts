@@ -9,5 +9,8 @@ export const formatDateTime = (value: string) =>
 /** Today in local time, for date inputs. */
 export const todayInput = () => dayjs().format('YYYY-MM-DD');
 
-/** Current local time, for datetime-local inputs. */
-export const nowInput = () => dayjs().format('YYYY-MM-DDTHH:mm');
+/** Local time, for datetime-local inputs. */
+export const toDateTimeInput = (value?: string) =>
+  dayjs(value).format('YYYY-MM-DDTHH:mm');
+
+export const nowInput = () => toDateTimeInput();

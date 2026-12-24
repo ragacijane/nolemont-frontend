@@ -373,7 +373,12 @@
     "selected_pieces": "Izabrano: {{selected}} od {{total}}",
     "available": "Dostupno: {{available}}",
     "not_enough": "Na polaznom mestu je dostupno {{available}} {{unit}}, a uneto je {{quantity}}.",
-    "select": "Izaberi premeštaj: {{name}}"
+    "select": "Izaberi premeštaj: {{name}}",
+    "discard": "Odbaci premeštaj",
+    "discard_short": "Odbaci",
+    "discard_on_note": "Premeštaj je na otpremnici {{number}}. Prvo ga izbacite sa otpremnice.",
+    "discard_question": "Alat će se vratiti sa mesta {{to}} na mesto {{from}}, a premeštaj će biti obrisan.",
+    "discarded": "Premeštaj je odbačen i alat je vraćen na polazno mesto."
   },
   "delivery_notes": {
     "title": "Otpremnice",
@@ -427,6 +432,18 @@
       "receipt_note": "Primalac potvrđuje da je alat preuzet u ispravnom i neoštećenom stanju, sa pratećom opremom navedenom u specifikaciji."
     },
     "created": "Otpremnica {{number}} je napravljena.",
+    "saved": "Otpremnica {{number}} je sačuvana.",
+    "edit_title": "Izmena otpremnice {{number}}",
+    "items": "Stavke na otpremnici",
+    "items_required": "Otpremnica mora imati bar jednu stavku.",
+    "available_items": "Premeštaji bez otpremnice na istoj relaciji",
+    "remove_item": "Izbaci",
+    "remove_from_note": "Izbaci sa otpremnice",
+    "item_removed": "Stavka je izbačena i vraćena među premeštaje bez otpremnice.",
+    "total_pieces": "Ukupno komada: {{total}}",
+    "preview": "Pregled",
+    "back_to_note": "Nazad na otpremnicu",
+    "remove_hint": "Izbačena stavka se vraća među premeštaje bez otpremnice. Alat ostaje gde jeste.",
     "created_many": "Napravljene otpremnice: {{numbers}}.",
     "many_routes": "Izabrani premeštaji imaju različite relacije, pa će biti napravljeno otpremnica: {{total}}.",
     "route_summary": "{{tools}}. Ukupno komada: {{total}}"

@@ -7,6 +7,7 @@ import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert,
@@ -31,8 +32,15 @@ import {
 } from '@mui/material';
 import toast from 'react-hot-toast';
 import { usePermissions } from '@/components/auth/usePermissions';
+import ConfirmDeleteDialog from '@/app/nolemont/components/ConfirmDeleteDialog';
 import CreateDeliveryNoteDialog from '@/app/nolemont/components/CreateDeliveryNoteDialog';
+import {
+  TableActionsCell,
+  TableActionsHeadCell,
+  TableIconButton,
+} from '@/app/nolemont/components/TableActions';
 import TransferDialog from '@/app/nolemont/components/TransferDialog';
+import { useDeleteConfirmation } from '@/app/nolemont/components/useDeleteConfirmation';
 import { nolemontApi } from '@/app/nolemont/api';
 import {
   ArticleTransfer,
@@ -137,6 +145,14 @@ export default function TransfersView() {
   }, [dateFrom, dateTo, debouncedSearch, locationId, noteFilter, reloadKey, t]);
 
   const reload = () => setReloadKey(previous => previous + 1);
+  const discard = useDeleteConfirmation<ArticleTransfer>({
+    onDelete: transfer => nolemontApi.transfers.discard(transfer.id),
+    onDeleted: async () => {
+      toast.success(t('transfers.discarded'));
+      reload();
+      await loadReferenceData();
+    },
+  });
   const selectable = useMemo(
     () => transfers.filter(transfer => !transfer.deliveryNote),
     [transfers]
@@ -328,13 +344,14 @@ export default function TransfersView() {
                         {t(key)}
                       </TableCell>
                     ))}
+                    {canCreate && <TableActionsHeadCell />}
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {transfers.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={COLUMN_KEYS.length + (canCreate ? 1 : 0)}
+                        colSpan={COLUMN_KEYS.length + (canCreate ? 2 : 0)}
                         align="center"
                         sx={{ py: 8 }}
                       >
@@ -406,6 +423,23 @@ export default function TransfersView() {
                               />
                             )}
                           </TableCell>
+                          {canCreate && (
+                            <TableActionsCell>
+                              <TableIconButton
+                                label={
+                                  transfer.deliveryNote
+                                    ? t('transfers.discard_on_note', {
+                                        number: transfer.deliveryNote.number,
+                                      })
+                                    : t('transfers.discard')
+                                }
+                                icon={UndoRoundedIcon}
+                                color="error"
+                                disabled={Boolean(transfer.deliveryNote)}
+                                onClick={() => discard.request(transfer)}
+                              />
+                            </TableActionsCell>
+                          )}
                         </TableRow>
                       );
                     })
@@ -425,6 +459,26 @@ export default function TransfersView() {
           reload();
           await loadReferenceData();
         }}
+      />
+      <ConfirmDeleteDialog
+        {...discard.dialogProps}
+        title={t('transfers.discard')}
+        entityName={
+          discard.target ? getInventoryDisplayName(discard.target.article) : ''
+        }
+        entityMeta={
+          discard.target
+            ? [
+                `${discard.target.quantity} ${discard.target.article.unit}`,
+                ...discard.target.serialNumbers,
+              ].join(', ')
+            : undefined
+        }
+        description={t('transfers.discard_question', {
+          from: discard.target?.fromLocation.name,
+          to: discard.target?.toLocation.name,
+        })}
+        confirmLabel={t('transfers.discard_short')}
       />
       <CreateDeliveryNoteDialog
         open={noteOpen}

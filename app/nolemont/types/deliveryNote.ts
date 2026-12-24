@@ -25,6 +25,14 @@ export interface CreateDeliveryNote {
   note: string;
 }
 
+/** Missing values stay as they are; the number never changes. */
+export interface UpdateDeliveryNote
+  extends Partial<Omit<CreateDeliveryNote, 'transferIds'>> {
+  addTransferIds?: string[];
+  /** They stay as transfers without a delivery note. */
+  removeTransferIds?: string[];
+}
+
 export interface DeliveryNoteQuery {
   search?: string;
   locationId?: string;

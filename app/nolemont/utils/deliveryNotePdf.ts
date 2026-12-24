@@ -20,7 +20,7 @@ const labeled = (label: string, value: string): Content => ({
   margin: [0, 0, 0, 6],
 });
 
-/** Same content and order as DeliveryNoteDetailsView, on A4. */
+/** Same content and order as DeliveryNotePreviewView, on A4. */
 export const buildDeliveryNotePdf = (
   note: DeliveryNote,
   t: TFunction
