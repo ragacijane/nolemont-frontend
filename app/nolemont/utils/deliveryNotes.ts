@@ -36,6 +36,16 @@ export const groupTransfersByRoute = (
   return Array.from(routes.values());
 };
 
+/** The route with the most selected transfers, or the first of the equal ones. */
+export const getMainRoute = (
+  routes: TransferRoute[]
+): TransferRoute | undefined =>
+  routes.reduce<TransferRoute | undefined>(
+    (main, route) =>
+      !main || route.transfers.length > main.transfers.length ? route : main,
+    undefined
+  );
+
 export interface DeliveryNoteRow {
   article: ArticleTransfer['article'];
   quantity: number;
@@ -67,6 +77,25 @@ export const getDeliveryNoteRows = (
   });
   return Array.from(rows.values());
 };
+
+/** Rows of the printed document: every serial number has its own row. */
+export const getDocumentRows = (
+  transfers: ArticleTransfer[]
+): DeliveryNoteRow[] =>
+  getDeliveryNoteRows(transfers).flatMap(row =>
+    row.serialNumbers.length === 0
+      ? [row]
+      : transfers
+          .filter(transfer => transfer.article.id === row.article.id)
+          .flatMap(({ article, serialNumbers, note }) =>
+            serialNumbers.map(serialNumber => ({
+              article,
+              quantity: 1,
+              serialNumbers: [serialNumber],
+              note,
+            }))
+          )
+  );
 
 export const getTotalQuantity = (transfers: ArticleTransfer[]) =>
   transfers.reduce((total, transfer) => total + transfer.quantity, 0);

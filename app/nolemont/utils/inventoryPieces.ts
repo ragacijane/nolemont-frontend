@@ -40,12 +40,13 @@ export const getStatusCounts = (
   })).filter(({ quantity }) => quantity > 0);
 };
 
-/** Serial numbers from the input: one per line or separated by commas. */
-export const parseSerialNumbers = (text: string) =>
-  text
-    .split(/[\n,;]+/)
-    .map(item => item.trim())
-    .filter(Boolean);
+/** Entered serial numbers without empty inputs and extra spaces. */
+export const cleanSerialNumbers = (values: string[]) =>
+  values.map(item => item.trim()).filter(Boolean);
+
+/** A pasted list: one per line, cell or separated by commas. */
+export const splitSerialNumbers = (text: string) =>
+  cleanSerialNumbers(text.split(/[\r\n\t,;]+/));
 
 /** First serial number that is repeated or already exists on the tool. */
 export const findDuplicateSerialNumber = (

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import SearchIcon from '@mui/icons-material/Search';
@@ -32,6 +33,7 @@ import {
 } from '@mui/material';
 import toast from 'react-hot-toast';
 import { usePermissions } from '@/components/auth/usePermissions';
+import AddToDeliveryNoteDialog from '@/app/nolemont/components/AddToDeliveryNoteDialog';
 import ConfirmDeleteDialog from '@/app/nolemont/components/ConfirmDeleteDialog';
 import CreateDeliveryNoteDialog from '@/app/nolemont/components/CreateDeliveryNoteDialog';
 import {
@@ -88,6 +90,7 @@ export default function TransfersView() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [transferOpen, setTransferOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [addToNoteOpen, setAddToNoteOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -171,21 +174,17 @@ export default function TransfersView() {
         : [...previous, id]
     );
 
-  const handleNotesCreated = (notes: DeliveryNote[], completed: boolean) => {
-    toast.success(
-      notes.length === 1
-        ? t('delivery_notes.created', { number: notes[0].number })
-        : t('delivery_notes.created_many', {
-            numbers: notes.map(item => item.number).join(', '),
-          })
-    );
-    if (!completed) {
-      reload();
+  const handleNoteSaved = (note: DeliveryNote, message: string) => {
+    toast.success(message);
+    const onNote = new Set(note.transfers.map(item => item.id));
+    if (selected.every(transfer => onNote.has(transfer.id))) {
+      router.push(`/delivery-notes/${note.id}`);
       return;
     }
-    router.push(
-      notes.length === 1 ? `/delivery-notes/${notes[0].id}` : '/delivery-notes'
-    );
+    // Transfers of other sites stay selected for the next delivery note.
+    setNoteOpen(false);
+    setAddToNoteOpen(false);
+    reload();
   };
 
   return (
@@ -199,7 +198,7 @@ export default function TransfersView() {
     >
       <Stack spacing={3}>
         <Stack
-          direction={{ xs: 'column', sm: 'row' }}
+          direction={{ xs: 'column', lg: 'row' }}
           justifyContent="space-between"
           spacing={2}
         >
@@ -212,7 +211,17 @@ export default function TransfersView() {
             </Typography>
           </Box>
           {canCreate && (
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              flexWrap="wrap"
+              useFlexGap
+              sx={{
+                flexShrink: 0,
+                '& .MuiButton-root': { whiteSpace: 'nowrap' },
+              }}
+            >
               <Button
                 variant="outlined"
                 startIcon={<DescriptionOutlinedIcon />}
@@ -221,6 +230,14 @@ export default function TransfersView() {
               >
                 {t('delivery_notes.create')}
                 {selected.length > 0 ? ` (${selected.length})` : ''}
+              </Button>
+              <Button
+                variant="outlined"
+                startIcon={<PostAddRoundedIcon />}
+                disabled={selected.length === 0}
+                onClick={() => setAddToNoteOpen(true)}
+              >
+                {t('delivery_notes.add_to_existing')}
               </Button>
               <Button
                 variant="contained"
@@ -483,8 +500,25 @@ export default function TransfersView() {
       <CreateDeliveryNoteDialog
         open={noteOpen}
         transfers={selected}
+        locations={locations}
         onClose={() => setNoteOpen(false)}
-        onCreated={handleNotesCreated}
+        onCreated={note =>
+          handleNoteSaved(
+            note,
+            t('delivery_notes.created', { number: note.number })
+          )
+        }
+      />
+      <AddToDeliveryNoteDialog
+        open={addToNoteOpen}
+        transfers={selected}
+        onClose={() => setAddToNoteOpen(false)}
+        onAdded={note =>
+          handleNoteSaved(
+            note,
+            t('delivery_notes.transfers_added', { number: note.number })
+          )
+        }
       />
     </Box>
   );

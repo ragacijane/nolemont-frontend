@@ -8,7 +8,7 @@ import {
 import {
   DeliveryNoteRow,
   getDeliveryNoteFileName,
-  getDeliveryNoteRows,
+  getDocumentRows,
   getTotalQuantity,
 } from '@/app/nolemont/utils/deliveryNotes';
 import { formatDateTime } from '@/app/nolemont/utils/format';
@@ -198,7 +198,7 @@ export const fillDeliveryNoteWorkbook = (
   );
   sheet.getRow(TABLE_HEADER_ROW).height = 24;
 
-  const rows = getDeliveryNoteRows(note.transfers);
+  const rows = getDocumentRows(note.transfers);
   const firstRow = TABLE_HEADER_ROW + 1;
   const rowCount = Math.max(rows.length, MIN_TABLE_ROWS);
   for (let index = 0; index < rowCount; index += 1) {

@@ -4,7 +4,7 @@ import {
   findDuplicateSerialNumber,
   findExistingModel,
   getStatusCounts,
-  parseSerialNumbers,
+  splitSerialNumbers,
 } from '@/app/nolemont/utils/inventoryPieces';
 
 describe('getStatusCounts', () => {
@@ -41,7 +41,7 @@ describe('getStatusCounts', () => {
 
 describe('serial number input', () => {
   it('reads one serial number per line and ignores empty lines', () => {
-    expect(parseSerialNumbers(' SN1 \r\n\nSN2, SN3;')).toEqual([
+    expect(splitSerialNumbers(' SN1 \r\n\nSN2, SN3;')).toEqual([
       'SN1',
       'SN2',
       'SN3',

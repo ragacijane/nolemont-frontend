@@ -45,8 +45,11 @@ describe('delivery note Excel', () => {
     expect(text('A1')).toBe('OTPREMNICA BR. 142/2026');
     expect(text('A5')).toBe('Magacin otpreme: Air Serbia, Surčin');
     expect(text('B8')).toBe('Šifra artikla');
-    expect(text('C9')).toContain('(SN: A1, A2)');
-    expect(text('C10')).toContain('Zaštitni šlem');
+    // Every serial number has its own row.
+    expect(text('C9')).toContain('(SN: A1)');
+    expect(text('C10')).toContain('(SN: A2)');
+    expect(text('E10')).toBe('1');
+    expect(text('C11')).toContain('Zaštitni šlem');
     // Unused rows of the form stay numbered and empty.
     expect(text('A15')).toBe('7');
     expect(text('C15')).toBe('');

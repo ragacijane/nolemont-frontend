@@ -1,12 +1,13 @@
 'use client';
 
 import ErrorAlert from '@/app/nolemont/components/ErrorAlert';
+import RouteTransfers, {
+  useRouteChoice,
+} from '@/app/nolemont/components/RouteTransfers';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
 import {
-  Alert,
-  Box,
   Button,
   Dialog,
   DialogActions,
@@ -14,88 +15,87 @@ import {
   DialogTitle,
   Stack,
   TextField,
-  Typography,
 } from '@mui/material';
 import { nolemontApi } from '@/app/nolemont/api';
 import { useCurrentUser } from '@/components/auth/CurrentUserProvider';
 import {
   ArticleTransfer,
   DeliveryNote,
-  getInventoryDisplayName,
+  InventoryLocation,
 } from '@/app/nolemont/types';
-import {
-  getTotalQuantity,
-  groupTransfersByRoute,
-} from '@/app/nolemont/utils/deliveryNotes';
 import { nowInput } from '@/app/nolemont/utils/format';
 
 interface CreateDeliveryNoteDialogProps {
   open: boolean;
   transfers: ArticleTransfer[];
+  /** Used to fill in the manager of the destination. */
+  locations: InventoryLocation[];
   onClose: () => void;
-  /** Also called when only some of the delivery notes were created. */
-  onCreated: (notes: DeliveryNote[], completed: boolean) => void;
+  onCreated: (note: DeliveryNote) => void;
 }
 
-/** Creates one delivery note per route from the selected transfers. */
+/** Creates a delivery note for one route of the selected transfers. */
 export default function CreateDeliveryNoteDialog({
   open,
   transfers,
+  locations,
   onClose,
   onCreated,
 }: CreateDeliveryNoteDialogProps) {
   const { t } = useTranslation();
   const { currentUser } = useCurrentUser();
+  const { routes, route, setRouteKey } = useRouteChoice(open, transfers);
   const [issuedAt, setIssuedAt] = useState(nowInput);
   const [issuePlace, setIssuePlace] = useState(
     t('delivery_notes.default_place')
   );
   const [issuedBy, setIssuedBy] = useState('');
+  const [receivedBy, setReceivedBy] = useState('');
   const [note, setNote] = useState('');
-  const [receivers, setReceivers] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const routes = useMemo(() => groupTransfersByRoute(transfers), [transfers]);
+  const manager =
+    locations.find(item => item.id === route?.toLocation.id)?.primaryContact ??
+    '';
 
   useEffect(() => {
     if (!open) return;
     setIssuedAt(nowInput());
     setIssuedBy(currentUser?.name ?? '');
     setNote('');
-    setReceivers({});
     setError(null);
   }, [currentUser?.name, open]);
 
+  // Another destination has another manager.
+  useEffect(() => {
+    if (open) setReceivedBy(manager);
+  }, [manager, open, route?.key]);
+
   const submit = async () => {
+    if (!route) return;
     if (!issuedAt) {
       setError(t('delivery_notes.issued_at_required'));
       return;
     }
     setSaving(true);
     setError(null);
-    const created: DeliveryNote[] = [];
     try {
-      // One by one, so that note numbers follow the order on the screen.
-      for (const route of routes) {
-        created.push(
-          await nolemontApi.deliveryNotes.create({
-            transferIds: route.transfers.map(item => item.id),
-            issuedAt: dayjs(issuedAt).toISOString(),
-            issuePlace: issuePlace.trim(),
-            issuedBy: issuedBy.trim(),
-            receivedBy: (receivers[route.key] ?? '').trim(),
-            note: note.trim(),
-          })
-        );
-      }
-      onCreated(created, true);
+      onCreated(
+        await nolemontApi.deliveryNotes.create({
+          transferIds: route.transfers.map(item => item.id),
+          issuedAt: dayjs(issuedAt).toISOString(),
+          issuePlace: issuePlace.trim(),
+          issuedBy: issuedBy.trim(),
+          receivedBy: receivedBy.trim(),
+          note: note.trim(),
+        })
+      );
     } catch (submitError) {
       setError(
         submitError instanceof Error
           ? submitError.message
           : t('delivery_notes.failed')
       );
-      if (created.length > 0) onCreated(created, false);
     } finally {
       setSaving(false);
     }
@@ -108,18 +108,17 @@ export default function CreateDeliveryNoteDialog({
       fullWidth
       maxWidth="sm"
     >
-      <DialogTitle>
-        {routes.length > 1
-          ? t('delivery_notes.create_many')
-          : t('delivery_notes.create')}
-      </DialogTitle>
+      <DialogTitle>{t('delivery_notes.create')}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <ErrorAlert message={error} />
-          {routes.length > 1 && (
-            <Alert severity="info">
-              {t('delivery_notes.many_routes', { total: routes.length })}
-            </Alert>
+          {route && (
+            <RouteTransfers
+              routes={routes}
+              route={route}
+              disabled={saving}
+              onChange={setRouteKey}
+            />
           )}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
@@ -143,43 +142,16 @@ export default function CreateDeliveryNoteDialog({
             value={issuedBy}
             onChange={event => setIssuedBy(event.target.value)}
           />
-          {routes.map(route => (
-            <Box
-              key={route.key}
-              sx={{
-                p: 2,
-                border: theme => `1px solid ${theme.palette.divider}`,
-                borderRadius: 2,
-              }}
-            >
-              <Typography fontWeight={700}>
-                {route.fromLocation.name} → {route.toLocation.name}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                {t('delivery_notes.route_summary', {
-                  tools: route.transfers
-                    .map(
-                      item =>
-                        `${getInventoryDisplayName(item.article)} (${item.quantity})`
-                    )
-                    .join(', '),
-                  total: getTotalQuantity(route.transfers),
-                })}
-              </Typography>
-              <TextField
-                label={t('delivery_notes.received_by')}
-                fullWidth
-                size="small"
-                value={receivers[route.key] ?? ''}
-                onChange={event =>
-                  setReceivers(previous => ({
-                    ...previous,
-                    [route.key]: event.target.value,
-                  }))
-                }
-              />
-            </Box>
-          ))}
+          <TextField
+            label={t('delivery_notes.received_by')}
+            value={receivedBy}
+            onChange={event => setReceivedBy(event.target.value)}
+            helperText={
+              manager
+                ? t('delivery_notes.manager_filled')
+                : t('delivery_notes.manager_missing')
+            }
+          />
           <TextField
             label={t('common.note')}
             multiline
@@ -196,7 +168,7 @@ export default function CreateDeliveryNoteDialog({
         <Button
           variant="contained"
           onClick={submit}
-          disabled={saving || routes.length === 0}
+          disabled={saving || !route}
         >
           {saving ? t('common.saving') : t('delivery_notes.create_short')}
         </Button>

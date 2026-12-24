@@ -24,9 +24,15 @@ jest.mock('@/components/auth/CurrentUserProvider', () => ({
 jest.mock('@/app/nolemont/api', () => ({
   nolemontApi: {
     inventory: { listAll: jest.fn().mockResolvedValue([]) },
-    locations: { list: jest.fn().mockResolvedValue([]) },
+    locations: {
+      list: jest
+        .fn()
+        .mockResolvedValue([
+          { id: 'site-a', name: 'Bambi', primaryContact: 'Šef Bambi' },
+        ]),
+    },
     transfers: { list: jest.fn(), discard: jest.fn() },
-    deliveryNotes: { create: jest.fn() },
+    deliveryNotes: { create: jest.fn(), list: jest.fn(), update: jest.fn() },
   },
 }));
 
@@ -67,10 +73,6 @@ describe('TransfersView', () => {
         toLocation: { id: 'site-b', name: 'Rafinerija', address: '' },
       }),
     ]);
-    createNote
-      .mockReset()
-      .mockResolvedValueOnce({ id: 'note-1', number: '1/2026' })
-      .mockResolvedValueOnce({ id: 'note-2', number: '2/2026' });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -99,32 +101,90 @@ describe('TransfersView', () => {
     expect(button(container, 'Kreiraj otpremnicu')?.disabled).toBe(true);
   });
 
-  it('creates one delivery note per route from all selected transfers', async () => {
+  it('creates a note for the site with the most transfers', async () => {
+    createNote.mockReset().mockResolvedValue({
+      id: 'note-1',
+      number: '1/2026',
+      transfers: [makeTransfer('1'), makeTransfer('2')],
+    });
     const dialog = await openDialog();
+    // The user sees what stays without a delivery note.
+    expect(dialog.textContent).toContain('Ostaju bez otpremnice');
+    expect(dialog.textContent).toContain('Centralni magacin → Rafinerija (1)');
+    listTransfers.mockResolvedValue([makeTransfer('3')]);
     await click(button(dialog, 'Kreiraj'));
 
-    expect(createNote).toHaveBeenCalledTimes(2);
+    expect(createNote).toHaveBeenCalledTimes(1);
     expect(createNote.mock.calls[0][0]).toMatchObject({
       transferIds: ['1', '2'],
       issuePlace: 'Beograd',
       issuedBy: 'Petar Petrović',
+      receivedBy: 'Šef Bambi',
     });
-    expect(createNote.mock.calls[1][0].transferIds).toEqual(['3']);
-    expect(mockPush).toHaveBeenCalledWith('/delivery-notes');
+    // The other site stays selected for the next note.
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(button(container, 'Kreiraj otpremnicu (1)')).toBeDefined();
   });
 
-  it('keeps the remaining transfers when a later note fails', async () => {
+  it('opens the note when nothing else is selected', async () => {
+    createNote.mockReset().mockResolvedValue({
+      id: 'note-1',
+      number: '1/2026',
+      transfers: [makeTransfer('1')],
+    });
+    await click(container.querySelector('tbody input[type="checkbox"]'));
+    await click(button(container, 'Kreiraj otpremnicu (1)'));
+    await click(
+      button(document.body.querySelector('[role="dialog"]')!, 'Kreiraj')
+    );
+
+    expect(mockPush).toHaveBeenCalledWith('/delivery-notes/note-1');
+  });
+
+  it('keeps the dialog open when the note is not created', async () => {
     createNote
       .mockReset()
-      .mockResolvedValueOnce({ id: 'note-1', number: '1/2026' })
       .mockRejectedValueOnce(new Error('Greška na serveru.'));
     const dialog = await openDialog();
-    listTransfers.mockResolvedValue([makeTransfer('3')]);
     await click(button(dialog, 'Kreiraj'));
 
     expect(mockPush).not.toHaveBeenCalled();
     expect(dialog.textContent).toContain('Greška na serveru.');
-    expect(button(container, 'Kreiraj otpremnicu (1)')).toBeDefined();
+  });
+
+  it('adds transfers only to a note with the same route', async () => {
+    const warehouse = { id: 'warehouse', name: 'Centralni magacin' };
+    const note = (id: string, number: string, siteId: string) => ({
+      id,
+      number,
+      issuedAt: '2026-12-15T09:30:00.000Z',
+      receivedBy: '',
+      fromLocation: warehouse,
+      toLocation: { id: siteId, name: siteId },
+      transfers: [],
+    });
+    (nolemontApi.deliveryNotes.list as jest.Mock).mockResolvedValue([
+      note('note-9', '9/2026', 'site-b'),
+      note('note-8', '8/2026', 'site-a'),
+    ]);
+    const update = nolemontApi.deliveryNotes.update as jest.Mock;
+    update.mockResolvedValue({
+      ...note('note-8', '8/2026', 'site-a'),
+      transfers: [makeTransfer('1'), makeTransfer('2')],
+    });
+    await click(
+      container.querySelector('input[aria-label="Izaberi sve bez otpremnice"]')
+    );
+    await click(button(container, 'Dodaj u postojeću otpremnicu'));
+    const dialog = document.body.querySelector(
+      '[role="dialog"]'
+    ) as HTMLElement;
+    expect(dialog.textContent).toContain('8/2026');
+    await click(button(dialog, 'Dodaj'));
+
+    expect(update).toHaveBeenCalledWith('note-8', {
+      addTransferIds: ['1', '2'],
+    });
   });
 
   it('discards a transfer after a confirmation', async () => {

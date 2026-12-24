@@ -33,10 +33,11 @@ describe('delivery note PDF', () => {
     );
   });
 
-  it('contains each tool once with its serial numbers and the total', () => {
+  it('has a row for each serial number and the total', () => {
     const content = JSON.stringify(buildDeliveryNotePdf(note, i18n.t).content);
     expect(content).toContain('OTPREMNICA BR. 142/2026');
-    expect(content).toContain('SN: A1, A2');
+    expect(content).toContain('"SN: A1"');
+    expect(content).toContain('"SN: A2"');
     expect(content).toContain('Zaštitni šlem');
     expect(content).toContain('Marko Marković');
     expect(content).toContain('"text":"7"');

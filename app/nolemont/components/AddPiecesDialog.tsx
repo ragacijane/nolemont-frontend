@@ -17,8 +17,8 @@ import { nolemontApi } from '@/app/nolemont/api';
 import PiecesInput from '@/app/nolemont/components/PiecesInput';
 import { getInventoryDisplayName, InventoryItem } from '@/app/nolemont/types';
 import {
+  cleanSerialNumbers,
   findDuplicateSerialNumber,
-  parseSerialNumbers,
 } from '@/app/nolemont/utils/inventoryPieces';
 
 interface AddPiecesDialogProps {
@@ -35,20 +35,20 @@ export default function AddPiecesDialog({
   onAdded,
 }: AddPiecesDialogProps) {
   const { t } = useTranslation();
-  const [serialText, setSerialText] = useState('');
+  const [serialInputs, setSerialInputs] = useState(['']);
   const [quantity, setQuantity] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setSerialText('');
+    setSerialInputs(['']);
     setQuantity(1);
     setError(null);
   }, [open]);
 
   const submit = async () => {
-    const serialNumbers = parseSerialNumbers(serialText);
+    const serialNumbers = cleanSerialNumbers(serialInputs);
     const duplicate = findDuplicateSerialNumber(
       serialNumbers,
       item.serialNumbers
@@ -98,10 +98,10 @@ export default function AddPiecesDialog({
           <ErrorAlert message={error} />
           <PiecesInput
             serialTracked={item.serialTracked}
-            serialText={serialText}
+            serialNumbers={serialInputs}
             quantity={quantity}
             unit={item.unit}
-            onSerialTextChange={setSerialText}
+            onSerialNumbersChange={setSerialInputs}
             onQuantityChange={setQuantity}
           />
         </Stack>

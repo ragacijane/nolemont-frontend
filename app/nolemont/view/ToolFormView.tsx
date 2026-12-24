@@ -37,9 +37,9 @@ import {
 } from '@/app/nolemont/types';
 import { todayInput } from '@/app/nolemont/utils/format';
 import {
+  cleanSerialNumbers,
   findDuplicateSerialNumber,
   findExistingModel,
-  parseSerialNumbers,
 } from '@/app/nolemont/utils/inventoryPieces';
 
 interface ToolFormViewProps {
@@ -72,7 +72,7 @@ export default function ToolFormView({ mode, itemId }: ToolFormViewProps) {
   const router = useRouter();
   const isEdit = mode === 'edit';
   const [item, setItem] = useState<InventoryItemInput>(emptyItem);
-  const [serialText, setSerialText] = useState('');
+  const [serialInputs, setSerialInputs] = useState(['']);
   const [quantity, setQuantity] = useState(1);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
@@ -183,7 +183,7 @@ export default function ToolFormView({ mode, itemId }: ToolFormViewProps) {
   };
 
   const handleSubmit = async () => {
-    const serialNumbers = parseSerialNumbers(serialText);
+    const serialNumbers = cleanSerialNumbers(serialInputs);
     const missingFields = existing
       ? []
       : [
@@ -344,7 +344,7 @@ export default function ToolFormView({ mode, itemId }: ToolFormViewProps) {
       )}
       <PiecesInput
         serialTracked={serialTracked}
-        serialText={serialText}
+        serialNumbers={serialInputs}
         quantity={quantity}
         unit={existing?.unit ?? item.unit}
         hint={
@@ -354,7 +354,7 @@ export default function ToolFormView({ mode, itemId }: ToolFormViewProps) {
               })
             : undefined
         }
-        onSerialTextChange={setSerialText}
+        onSerialNumbersChange={setSerialInputs}
         onQuantityChange={setQuantity}
       />
     </Stack>

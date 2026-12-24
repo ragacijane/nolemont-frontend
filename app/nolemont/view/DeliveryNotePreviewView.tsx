@@ -24,7 +24,7 @@ import {
 import { nolemontApi } from '@/app/nolemont/api';
 import { DeliveryNote, getInventoryDisplayName } from '@/app/nolemont/types';
 import {
-  getDeliveryNoteRows,
+  getDocumentRows,
   getTotalQuantity,
 } from '@/app/nolemont/utils/deliveryNotes';
 import { formatDateTime } from '@/app/nolemont/utils/format';
@@ -91,7 +91,7 @@ export default function DeliveryNotePreviewView({
       </Box>
     );
 
-  const rows = getDeliveryNoteRows(note.transfers);
+  const rows = getDocumentRows(note.transfers);
 
   return (
     <Stack spacing={2}>
@@ -230,7 +230,9 @@ export default function DeliveryNotePreviewView({
               </TableHead>
               <TableBody>
                 {rows.map((row, index) => (
-                  <TableRow key={row.article.id}>
+                  <TableRow
+                    key={`${row.article.id}:${row.serialNumbers[0] ?? ''}`}
+                  >
                     <TableCell>{index + 1}.</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {row.article.code}

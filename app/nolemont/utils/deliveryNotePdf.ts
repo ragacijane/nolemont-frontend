@@ -7,7 +7,7 @@ import {
 } from '@/app/nolemont/types';
 import {
   getDeliveryNoteFileName,
-  getDeliveryNoteRows,
+  getDocumentRows,
   getTotalQuantity,
 } from '@/app/nolemont/utils/deliveryNotes';
 import { formatDateTime } from '@/app/nolemont/utils/format';
@@ -53,7 +53,7 @@ export const buildDeliveryNotePdf = (
     ],
   });
 
-  const rows = getDeliveryNoteRows(note.transfers).map((row, index) => {
+  const rows = getDocumentRows(note.transfers).map((row, index) => {
     const displayName = getInventoryDisplayName(row.article);
     return [
       `${index + 1}.`,
