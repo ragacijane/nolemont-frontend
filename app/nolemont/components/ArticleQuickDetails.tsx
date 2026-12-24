@@ -1,6 +1,8 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import { useMemo } from 'react';
+import { PieceStatusChip } from '@/app/nolemont/components/StatusChips';
 import { Box, Chip, Divider, Stack, Typography } from '@mui/material';
 import ArticleThumbnail from '@/app/nolemont/components/ArticleThumbnail';
 import { InventoryItem, getInventoryQuantity } from '@/app/nolemont/types';
@@ -9,34 +11,35 @@ interface ArticleQuickDetailsProps {
   item: InventoryItem;
   locationNames: Map<string, string>;
   categoryName?: string;
-  onItemChanged: (item: InventoryItem) => void;
+  /** Left out when the user may not change the image. */
+  onItemChanged?: (item: InventoryItem) => void;
 }
 
-/** Brzi pregled ispod reda: slika | opis | raspodela po lokacijama. */
+/** Quick view under a row: image | description | distribution by location. */
 export default function ArticleQuickDetails({
   item,
   locationNames,
   categoryName,
   onItemChanged,
 }: ArticleQuickDetailsProps) {
+  const { t } = useTranslation();
   const total = getInventoryQuantity(item);
-  // Ukupno je zbir raspodele, pa se komadi na obrisanoj/nepoznatoj lokaciji
-  // prikazuju pod svojim redom umesto da nestanu iz zbira.
+  // The total is the sum of the distribution, so pieces at an unknown location
+  // get their own row instead of disappearing from the sum.
   const allocations = useMemo(
     () =>
       item.allocations
         .filter(allocation => allocation.quantity > 0)
         .map(allocation => ({
           ...allocation,
-          name:
-            locationNames.get(allocation.locationId) ?? 'Nepoznata lokacija',
+          name: locationNames.get(allocation.locationId) ?? t('sites.unknown'),
         }))
         .sort(
           (first, second) =>
             second.quantity - first.quantity ||
             first.name.localeCompare(second.name, 'sr')
         ),
-    [item.allocations, locationNames]
+    [item.allocations, locationNames, t]
   );
 
   return (
@@ -56,7 +59,7 @@ export default function ArticleQuickDetails({
       <Stack spacing={1.5} sx={{ minWidth: 0 }}>
         <Box>
           <Typography variant="caption" color="text.secondary" fontWeight={700}>
-            Opis
+            {t('common.description')}
           </Typography>
           {item.description?.trim() ? (
             <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
@@ -64,7 +67,7 @@ export default function ArticleQuickDetails({
             </Typography>
           ) : (
             <Typography variant="body2" color="text.disabled">
-              Nema unetog opisa.
+              {t('tools.no_description')}
             </Typography>
           )}
         </Box>
@@ -77,29 +80,48 @@ export default function ArticleQuickDetails({
 
       <Box>
         <Typography variant="caption" color="text.secondary" fontWeight={700}>
-          Lokacije
+          {t('tools.sites_and_warehouse')}
         </Typography>
         {allocations.length === 0 ? (
           <Typography variant="body2" color="text.disabled">
-            Artikal nije raspoređen ni na jednu lokaciju.
+            {t('tools.no_pieces')}
           </Typography>
         ) : (
           <Stack spacing={0.5} sx={{ mt: 0.5 }}>
             {allocations.map(allocation => (
-              <Stack
-                key={allocation.locationId}
-                direction="row"
-                justifyContent="space-between"
-                spacing={2}
-              >
-                <Typography variant="body2">{allocation.name}</Typography>
-                <Typography variant="body2">{allocation.quantity}</Typography>
-              </Stack>
+              <Box key={allocation.locationId}>
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  spacing={2}
+                >
+                  <Typography variant="body2">{allocation.name}</Typography>
+                  <Typography variant="body2">{allocation.quantity}</Typography>
+                </Stack>
+                {item.serialNumbers
+                  .filter(piece => piece.locationId === allocation.locationId)
+                  .map(piece => (
+                    <Stack
+                      key={piece.id}
+                      direction="row"
+                      alignItems="center"
+                      spacing={1}
+                      sx={{ pl: 1.5 }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        {t('pieces.serial_number_short')} {piece.serialNumber}
+                      </Typography>
+                      {piece.status !== 'AVAILABLE' && (
+                        <PieceStatusChip piece={piece} />
+                      )}
+                    </Stack>
+                  ))}
+              </Box>
             ))}
             <Divider />
             <Stack direction="row" justifyContent="space-between" spacing={2}>
               <Typography variant="body2" fontWeight={700}>
-                Ukupno
+                {t('common.total')}
               </Typography>
               <Typography variant="body2" fontWeight={700}>
                 {total}

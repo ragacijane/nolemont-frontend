@@ -1,6 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import toast from 'react-hot-toast';
-import { ErrorResponseDto } from '../core/api-types';
+import { getErrorMessage } from '@/core/helpers/getErrorMessage';
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -51,20 +51,7 @@ const showErrorToast = (error: AxiosError) => {
     return;
   }
 
-  if (!error.response) {
-    toast.error('Network error or server unavailable');
-    return;
-  }
-
-  const data = error.response.data as ErrorResponseDto | undefined;
-
-  if (data?.message) {
-    toast.error(data.message);
-  } else if (data?.errors && data.errors.length > 0) {
-    toast.error(data.errors[0]);
-  } else {
-    toast.error('An unexpected error occurred');
-  }
+  toast.error(getErrorMessage(error));
 };
 
 const onResponseError = async (error: AxiosError): Promise<unknown> => {

@@ -1,17 +1,28 @@
 import {
+  ArticlePrefill,
+  ArticleTransfer,
+  CreateArticleTransfer,
+  CreateDeliveryNote,
   CreateInput,
+  CreateInventoryItem,
+  DeliveryNote,
+  DeliveryNoteQuery,
   EntityRecord,
   InventoryBrand,
   InventoryCategory,
+  InventoryFilters,
+  InventoryItem,
+  InventoryItemInput,
   InventoryLocation,
   InventoryPage,
-  InventoryItem,
-  InventoryQuery,
+  InventoryPieces,
+  NolemontRole,
   NolemontUser,
-  ArticlePrefill,
+  SerialNumberInput,
   ToolCatalogConfig,
-  ArticleTransfer,
-  CreateArticleTransfer,
+  ToolFilterOption,
+  ToolGroupConfig,
+  ToolTypeConfig,
   TransferQuery,
 } from '@/app/nolemont/types';
 
@@ -23,29 +34,51 @@ export interface CrudResource<T extends EntityRecord> {
 }
 
 export interface NolemontApi {
+  /** "Alati" on the screen, "articles" on the backend. */
   inventory: {
-    list(query: InventoryQuery): Promise<InventoryPage>;
+    list(filters: InventoryFilters): Promise<InventoryPage>;
     listAll(): Promise<InventoryItem[]>;
-    get(id: string): Promise<InventoryItem | null>;
-    create(input: InventoryItem): Promise<InventoryItem>;
-    update(id: string, input: InventoryItem): Promise<InventoryItem>;
-    /** Briše artikal; odbija brisanje kada bi ostala siroče istorija ili aktivna upotreba. */
+    get(id: string): Promise<InventoryItem>;
+    /** All pieces of a new tool enter the central warehouse. */
+    create(input: CreateInventoryItem): Promise<InventoryItem>;
+    update(id: string, input: InventoryItemInput): Promise<InventoryItem>;
+    /** Adds pieces to an existing tool, always to the central warehouse. */
+    addPieces(
+      item: Pick<InventoryItem, 'id' | 'serialTracked'>,
+      pieces: InventoryPieces
+    ): Promise<InventoryItem>;
+    updateSerialNumber(
+      id: string,
+      serialNumberId: string,
+      input: SerialNumberInput
+    ): Promise<InventoryItem>;
+    removeSerialNumber(id: string, serialNumberId: string): Promise<void>;
     remove(id: string): Promise<void>;
-    /** Zamenjava slike artikla (mini upload iz tabele), vraća ažuriran artikal. */
     updateImage(id: string, file: File): Promise<InventoryItem>;
   };
   transfers: {
     list(query?: TransferQuery): Promise<ArticleTransfer[]>;
     create(input: CreateArticleTransfer): Promise<ArticleTransfer>;
   };
+  deliveryNotes: {
+    list(query?: DeliveryNoteQuery): Promise<DeliveryNote[]>;
+    get(id: string): Promise<DeliveryNote>;
+    create(input: CreateDeliveryNote): Promise<DeliveryNote>;
+  };
   users: CrudResource<NolemontUser>;
-  locations: CrudResource<InventoryLocation>;
+  roles: { list(): Promise<NolemontRole[]> };
+  locations: CrudResource<InventoryLocation> & {
+    /** Possible only when no tools and no transfers without a delivery note are left. */
+    close(id: string): Promise<InventoryLocation>;
+    reopen(id: string): Promise<InventoryLocation>;
+  };
   categories: CrudResource<InventoryCategory>;
   brands: CrudResource<InventoryBrand>;
+  toolGroups: CrudResource<ToolGroupConfig>;
+  toolTypes: CrudResource<ToolTypeConfig>;
+  impactTypes: CrudResource<ToolFilterOption>;
+  powerSources: CrudResource<ToolFilterOption>;
   prefills: CrudResource<ArticlePrefill>;
-  toolCatalogConfig: {
-    get(): Promise<ToolCatalogConfig>;
-    save(config: ToolCatalogConfig): Promise<ToolCatalogConfig>;
-    reset(): Promise<ToolCatalogConfig>;
-  };
+  /** All technical classifications in one call, for forms and filters. */
+  toolCatalogConfig: { get(): Promise<ToolCatalogConfig> };
 }

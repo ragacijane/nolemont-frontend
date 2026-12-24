@@ -139,7 +139,7 @@ const theme = createTheme({
           props: { variant: 'contained' },
           style: {
             backgroundColor: '#1E5EFF',
-            textTransform: 'capitalize',
+            textTransform: 'none',
             '&:hover': {
               backgroundColor: '#174BCC',
             },

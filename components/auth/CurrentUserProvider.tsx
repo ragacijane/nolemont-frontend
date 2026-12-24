@@ -104,7 +104,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     const { data } = await axiosInstance.post<AuthSessionResponse>(
       '/auth/signin',
       { email, password },
-      { skipAuthRefresh: true }
+      { skipAuthRefresh: true, skipErrorToast: true }
     );
     const user = toCurrentUser(data.user);
 

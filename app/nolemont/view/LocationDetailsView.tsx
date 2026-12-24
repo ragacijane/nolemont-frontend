@@ -1,5 +1,7 @@
 'use client';
 
+import { describeLoadError } from '@/app/nolemont/utils/loadError';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
@@ -21,12 +23,14 @@ import {
 } from '@mui/material';
 import { nolemontApi } from '@/app/nolemont/api';
 import { InventoryItem, InventoryLocation } from '@/app/nolemont/types';
+import { formatDate } from '@/app/nolemont/utils/format';
 
 export default function LocationDetailsView({
   locationId,
 }: {
   locationId: string;
 }) {
+  const { t } = useTranslation();
   const router = useRouter();
   const [location, setLocation] = useState<InventoryLocation | null>(null);
   const [articles, setArticles] = useState<InventoryItem[]>([]);
@@ -45,9 +49,11 @@ export default function LocationDetailsView({
           )
         );
       })
-      .catch(() => setError('Lokacija trenutno nije dostupna.'))
+      .catch(loadError =>
+        setError(describeLoadError(t('common.data_unavailable'), loadError))
+      )
       .finally(() => setLoading(false));
-  }, [locationId]);
+  }, [locationId, t]);
   const quantities = useMemo(
     () =>
       new Map(
@@ -70,7 +76,7 @@ export default function LocationDetailsView({
       </Box>
     );
   if (!location)
-    return <Alert severity="error">{error ?? 'Lokacija ne postoji.'}</Alert>;
+    return <Alert severity="error">{error ?? t('sites.not_found')}</Alert>;
   return (
     <Box
       sx={{
@@ -84,17 +90,24 @@ export default function LocationDetailsView({
         <Button
           color="inherit"
           startIcon={<ArrowBackRoundedIcon />}
-          onClick={() => router.push('/nolemont/locations')}
+          onClick={() => router.push('/locations')}
           sx={{ alignSelf: 'flex-start' }}
         >
-          Nazad na lokacije
+          {t('sites.back')}
         </Button>
         <Box>
           <Typography variant="h4" fontWeight={700}>
-            Lokacija: {location.name}
+            {location.name}
           </Typography>
-          <Typography color="text.secondary">Šifra: {location.code}</Typography>
+          <Typography color="text.secondary">
+            {t('common.code_label')} {location.code}
+          </Typography>
         </Box>
+        {location.closedAt && (
+          <Alert severity="info">
+            {t('sites.closed_on')} {formatDate(location.closedAt)}
+          </Alert>
+        )}
         <Paper
           elevation={0}
           sx={{
@@ -104,7 +117,7 @@ export default function LocationDetailsView({
           }}
         >
           <Typography variant="h6" fontWeight={700}>
-            Podaci o lokaciji
+            {t('common.basic_info')}
           </Typography>
           <Divider sx={{ my: 2 }} />
           <Box
@@ -115,10 +128,10 @@ export default function LocationDetailsView({
             }}
           >
             {[
-              ['Glavna osoba', location.primaryContact || '—'],
-              ['Datum otvaranja', location.openedAt || '—'],
-              ['Adresa', location.address || '—'],
-              ['Ukupan broj alata', String(total)],
+              [t('sites.contact'), location.primaryContact || '—'],
+              [t('sites.opened_at'), formatDate(location.openedAt)],
+              [t('common.address'), location.address || '—'],
+              [t('sites.total_tool_count'), String(total)],
             ].map(([label, value]) => (
               <Box key={label}>
                 <Typography variant="caption" color="text.secondary">
@@ -139,41 +152,47 @@ export default function LocationDetailsView({
         >
           <Box sx={{ p: 2.5 }}>
             <Typography variant="h6" fontWeight={700}>
-              Alati na lokaciji
+              {t('sites.assigned_tools')}
             </Typography>
           </Box>
           <Table>
             <TableHead>
               <TableRow>
-                {['Naziv', 'Brend', 'Model', 'Interna oznaka', 'Količina'].map(
-                  label => (
-                    <TableCell
-                      key={label}
-                      sx={{ fontWeight: 700, bgcolor: 'grey.50' }}
-                    >
-                      {label}
-                    </TableCell>
-                  )
-                )}
+                {[
+                  t('common.code'),
+                  t('common.name'),
+                  t('tools.brand'),
+                  t('tools.model'),
+                  t('pieces.serial_numbers'),
+                  t('common.quantity'),
+                ].map(label => (
+                  <TableCell
+                    key={label}
+                    sx={{ fontWeight: 700, bgcolor: 'grey.50' }}
+                  >
+                    {label}
+                  </TableCell>
+                ))}
               </TableRow>
             </TableHead>
             <TableBody>
               {articles.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} align="center" sx={{ py: 5 }}>
-                    Na lokaciji nema alata.
+                  <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
+                    {t('sites.no_tools')}
                   </TableCell>
                 </TableRow>
               ) : (
                 articles.map(article => (
                   <TableRow key={article.id} hover>
+                    <TableCell>{article.code}</TableCell>
                     <TableCell>
                       <Link
                         component="button"
                         underline="hover"
                         onClick={() =>
                           router.push(
-                            `/nolemont/tools/${encodeURIComponent(article.id)}`
+                            `/tools/${encodeURIComponent(article.id)}`
                           )
                         }
                       >
@@ -182,7 +201,12 @@ export default function LocationDetailsView({
                     </TableCell>
                     <TableCell>{article.brand || '—'}</TableCell>
                     <TableCell>{article.modelNumber || '—'}</TableCell>
-                    <TableCell>{article.id}</TableCell>
+                    <TableCell>
+                      {article.serialNumbers
+                        .filter(piece => piece.locationId === locationId)
+                        .map(piece => piece.serialNumber)
+                        .join(', ') || '—'}
+                    </TableCell>
                     <TableCell>{quantities.get(article.id)}</TableCell>
                   </TableRow>
                 ))

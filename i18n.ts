@@ -1,10 +1,8 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
+/** Serbian is the only language for now. */
 const resources = {
-  en: {
-    translation: require('./public/locales/en.json'),
-  },
   sr: {
     translation: require('./public/locales/sr.json'),
   },

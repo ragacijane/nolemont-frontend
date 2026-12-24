@@ -1,6 +1,7 @@
 export * from './brand';
 export * from './category';
 export * from './common';
+export * from './deliveryNote';
 export * from './inventory';
 export * from './location';
 export * from './prefill';

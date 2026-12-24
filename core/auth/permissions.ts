@@ -1,8 +1,19 @@
 import { MeResponseDto, RoleResponseDto } from '@/core/api-types';
 
-export type Permission = NonNullable<RoleResponseDto['permissions']>[number];
+/**
+ * Warehouse permissions of the backend.
+ * TODO: remove once the stale OpenAPI types are regenerated from the backend.
+ */
+type WarehousePermission =
+  `PERM_${'ARTICLE' | 'LOCATION' | 'TRANSFER' | 'CATALOG' | 'USER'}_${'ALL' | 'CREATE' | 'READ' | 'UPDATE' | 'DELETE'}`;
 
-export const getUserPermissions = (user?: MeResponseDto | null): Permission[] => {
+export type Permission =
+  | NonNullable<RoleResponseDto['permissions']>[number]
+  | WarehousePermission;
+
+export const getUserPermissions = (
+  user?: MeResponseDto | null
+): Permission[] => {
   const permissions = user?.role?.permissions ?? [];
 
   return permissions
@@ -22,7 +33,14 @@ export const hasPermission = (
 ) => {
   const permissions = getUserPermissions(user);
 
-  return permissions.includes('PERM_ALL') || permissions.includes(permission);
+  return (
+    permissions.includes('PERM_ALL') ||
+    permissions.includes(permission) ||
+    // For example, PERM_ARTICLE_ALL covers PERM_ARTICLE_CREATE.
+    permissions.includes(
+      permission.replace(/^(PERM_[A-Z]+)_.+$/, '$1_ALL') as Permission
+    )
+  );
 };
 
 export const hasAnyPermission = (

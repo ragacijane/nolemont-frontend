@@ -1,5 +1,8 @@
 'use client';
 
+import ErrorAlert from '@/app/nolemont/components/ErrorAlert';
+import { describeLoadError } from '@/app/nolemont/utils/loadError';
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
@@ -29,6 +32,7 @@ import {
   Typography,
 } from '@mui/material';
 import toast from 'react-hot-toast';
+import { usePermissions } from '@/components/auth/usePermissions';
 import ConfirmDeleteDialog from '@/app/nolemont/components/ConfirmDeleteDialog';
 import {
   TableActionsCell,
@@ -37,7 +41,7 @@ import {
 } from '@/app/nolemont/components/TableActions';
 import { useDeleteConfirmation } from '@/app/nolemont/components/useDeleteConfirmation';
 import { CrudResource } from '@/app/nolemont/api';
-import { CreateInput, EntityRecord } from '@/app/nolemont/types';
+import { CreateInput, EntityRecord, RecordStatus } from '@/app/nolemont/types';
 
 type FormKey<T extends EntityRecord> = Extract<keyof CreateInput<T>, string>;
 
@@ -45,7 +49,10 @@ export interface EntityField<T extends EntityRecord> {
   key: FormKey<T>;
   label: string;
   required?: boolean;
-  type?: 'text' | 'email' | 'select' | 'multiline';
+  /** Required only when creating, e.g. a password. */
+  requiredOnCreate?: boolean;
+  helperText?: string;
+  type?: 'text' | 'email' | 'password' | 'select' | 'multiline';
   options?:
     | readonly (string | { value: string; label: string })[]
     | ((
@@ -68,11 +75,13 @@ interface EntityManagementViewProps<T extends EntityRecord> {
   fields: EntityField<T>[];
   columns: EntityColumn<T>[];
   resource: CrudResource<T>;
+  /** Permission group, for example PERM_USER for PERM_USER_CREATE. */
+  permissionGroup: 'PERM_USER' | 'PERM_CATALOG';
   searchText: (item: T) => string;
   filterContent?: React.ReactNode;
   filterItem?: (item: T) => boolean;
   showResultCount?: boolean;
-  /** Naziv zapisa u potvrdi brisanja; podrazumevano singularLabel. */
+  /** Record name in the delete confirmation; singularLabel by default. */
   getEntityName?: (item: T) => string;
 }
 
@@ -85,12 +94,18 @@ export default function EntityManagementView<T extends EntityRecord>({
   fields,
   columns,
   resource,
+  permissionGroup,
   searchText,
   filterContent,
   filterItem,
   showResultCount = false,
   getEntityName,
 }: EntityManagementViewProps<T>) {
+  const { t } = useTranslation();
+  const { can } = usePermissions();
+  const canUpdate = can(`${permissionGroup}_UPDATE`);
+  const canDelete = can(`${permissionGroup}_DELETE`);
+  const lowerLabel = singularLabel.toLocaleLowerCase('sr');
   const [items, setItems] = useState<T[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -105,12 +120,12 @@ export default function EntityManagementView<T extends EntityRecord>({
     setError(null);
     try {
       setItems(await resource.list());
-    } catch {
-      setError('Podaci trenutno nisu dostupni.');
+    } catch (loadError) {
+      setError(describeLoadError(t('common.data_unavailable'), loadError));
     } finally {
       setLoading(false);
     }
-  }, [resource]);
+  }, [resource, t]);
 
   useEffect(() => {
     loadItems();
@@ -129,6 +144,7 @@ export default function EntityManagementView<T extends EntityRecord>({
 
   const openCreateDialog = () => {
     setEditingId(null);
+    setError(null);
     setForm({ ...initialValue });
     setDialogOpen(true);
   };
@@ -136,16 +152,24 @@ export default function EntityManagementView<T extends EntityRecord>({
   const openEditDialog = (item: T) => {
     const { id, ...input } = item;
     setEditingId(id);
+    setError(null);
     setForm(input as CreateInput<T>);
     setDialogOpen(true);
   };
 
+  const isRequired = (field: EntityField<T>) =>
+    Boolean(field.required || (field.requiredOnCreate && !editingId));
+
   const handleSave = async () => {
-    const hasMissingRequiredField = fields.some(
-      field => field.required && !String(form[field.key] ?? '').trim()
+    const missingFields = fields.filter(
+      field => isRequired(field) && !String(form[field.key] ?? '').trim()
     );
-    if (hasMissingRequiredField) {
-      setError('Popunite sva obavezna polja.');
+    if (missingFields.length > 0) {
+      setError(
+        t('common.required_fields', {
+          fields: missingFields.map(field => field.label).join(', '),
+        })
+      );
       return;
     }
 
@@ -161,16 +185,16 @@ export default function EntityManagementView<T extends EntityRecord>({
     try {
       if (editingId) {
         await resource.update(editingId, normalizedForm);
-        toast.success(`${singularLabel} je uspešno izmenjen.`);
+        toast.success(t('common.item_updated', { name: singularLabel }));
       } else {
         await resource.create(normalizedForm);
-        toast.success(`${singularLabel} je uspešno dodat.`);
+        toast.success(t('common.item_created', { name: singularLabel }));
       }
       setDialogOpen(false);
       await loadItems();
     } catch (saveError) {
       setError(
-        saveError instanceof Error ? saveError.message : 'Čuvanje nije uspelo.'
+        saveError instanceof Error ? saveError.message : t('common.save_failed')
       );
     } finally {
       setSaving(false);
@@ -180,7 +204,7 @@ export default function EntityManagementView<T extends EntityRecord>({
   const deletion = useDeleteConfirmation<T>({
     onDelete: item => resource.remove(item.id),
     onDeleted: async () => {
-      toast.success(`${singularLabel} je obrisan.`);
+      toast.success(t('common.item_deleted', { name: singularLabel }));
       await loadItems();
     },
   });
@@ -208,17 +232,19 @@ export default function EntityManagementView<T extends EntityRecord>({
               {description}
             </Typography>
           </Box>
-          <Button
-            variant="contained"
-            startIcon={<AddRoundedIcon />}
-            onClick={openCreateDialog}
-            sx={{ alignSelf: { xs: 'stretch', sm: 'center' } }}
-          >
-            Dodaj
-          </Button>
+          {can(`${permissionGroup}_CREATE`) && (
+            <Button
+              variant="contained"
+              startIcon={<AddRoundedIcon />}
+              onClick={openCreateDialog}
+              sx={{ alignSelf: { xs: 'stretch', sm: 'center' } }}
+            >
+              {t('common.add')}
+            </Button>
+          )}
         </Stack>
 
-        {error && (
+        {error && !dialogOpen && (
           <Alert severity="error" onClose={() => setError(null)}>
             {error}
           </Alert>
@@ -238,7 +264,9 @@ export default function EntityManagementView<T extends EntityRecord>({
               fullWidth
               value={search}
               onChange={event => setSearch(event.target.value)}
-              placeholder={`Pretraži: ${title.toLocaleLowerCase('sr')}`}
+              placeholder={t('common.search_title', {
+                title: title.toLocaleLowerCase('sr'),
+              })}
               InputProps={{
                 startAdornment: (
                   <InputAdornment position="start">
@@ -249,7 +277,10 @@ export default function EntityManagementView<T extends EntityRecord>({
             />
             {showResultCount && (
               <Typography variant="body2" color="text.secondary">
-                Prikazano {visibleItems.length} od {items.length} alata
+                {t('common.shown_tools', {
+                  shown: visibleItems.length,
+                  total: items.length,
+                })}
               </Typography>
             )}
           </Stack>
@@ -280,14 +311,16 @@ export default function EntityManagementView<T extends EntityRecord>({
                         {column.label}
                       </TableCell>
                     ))}
-                    <TableActionsHeadCell />
+                    {(canUpdate || canDelete) && <TableActionsHeadCell />}
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {visibleItems.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={columns.length + 1}
+                        colSpan={
+                          columns.length + (canUpdate || canDelete ? 1 : 0)
+                        }
                         align="center"
                         sx={{ py: 8 }}
                       >
@@ -304,19 +337,25 @@ export default function EntityManagementView<T extends EntityRecord>({
                               : String(item[column.key] ?? '')}
                           </TableCell>
                         ))}
-                        <TableActionsCell>
-                          <TableIconButton
-                            label="Izmeni"
-                            icon={EditOutlinedIcon}
-                            onClick={() => openEditDialog(item)}
-                          />
-                          <TableIconButton
-                            label="Obriši"
-                            icon={DeleteOutlineRoundedIcon}
-                            color="error"
-                            onClick={() => deletion.request(item)}
-                          />
-                        </TableActionsCell>
+                        {(canUpdate || canDelete) && (
+                          <TableActionsCell>
+                            {canUpdate && (
+                              <TableIconButton
+                                label={t('common.edit')}
+                                icon={EditOutlinedIcon}
+                                onClick={() => openEditDialog(item)}
+                              />
+                            )}
+                            {canDelete && (
+                              <TableIconButton
+                                label={t('common.delete')}
+                                icon={DeleteOutlineRoundedIcon}
+                                color="error"
+                                onClick={() => deletion.request(item)}
+                              />
+                            )}
+                          </TableActionsCell>
+                        )}
                       </TableRow>
                     ))
                   )}
@@ -335,11 +374,12 @@ export default function EntityManagementView<T extends EntityRecord>({
       >
         <DialogTitle>
           {editingId
-            ? `Izmeni: ${singularLabel.toLocaleLowerCase('sr')}`
-            : `Dodaj: ${singularLabel.toLocaleLowerCase('sr')}`}
+            ? t('common.edit_title', { name: lowerLabel })
+            : t('common.add_title', { name: lowerLabel })}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
+            <ErrorAlert message={error} />
             {fields.map(field => {
               const options =
                 typeof field.options === 'function'
@@ -349,8 +389,16 @@ export default function EntityManagementView<T extends EntityRecord>({
                 <TextField
                   key={field.key}
                   label={field.label}
-                  required={field.required}
-                  type={field.type === 'email' ? 'email' : 'text'}
+                  required={isRequired(field)}
+                  helperText={field.helperText}
+                  autoComplete={
+                    field.type === 'password' ? 'new-password' : undefined
+                  }
+                  type={
+                    field.type === 'email' || field.type === 'password'
+                      ? field.type
+                      : 'text'
+                  }
                   select={field.type === 'select'}
                   multiline={field.type === 'multiline'}
                   minRows={field.type === 'multiline' ? 3 : undefined}
@@ -386,17 +434,17 @@ export default function EntityManagementView<T extends EntityRecord>({
             onClick={() => setDialogOpen(false)}
             disabled={saving}
           >
-            Otkaži
+            {t('common.cancel')}
           </Button>
           <Button variant="contained" onClick={handleSave} disabled={saving}>
-            {saving ? 'Čuvanje...' : 'Sačuvaj'}
+            {saving ? t('common.saving') : t('common.save')}
           </Button>
         </DialogActions>
       </Dialog>
 
       <ConfirmDeleteDialog
         {...deletion.dialogProps}
-        title={`Brisanje: ${singularLabel.toLocaleLowerCase('sr')}`}
+        title={t('common.delete_title', { name: lowerLabel })}
         entityName={
           deletion.target
             ? (getEntityName?.(deletion.target) ?? singularLabel)
@@ -407,10 +455,17 @@ export default function EntityManagementView<T extends EntityRecord>({
   );
 }
 
-export const renderStatus = (status: string) => (
-  <Chip
-    size="small"
-    label={status}
-    color={status === 'Aktivan' ? 'success' : 'default'}
-  />
+function RecordStatusChip({ status }: { status: RecordStatus }) {
+  const { t } = useTranslation();
+  return (
+    <Chip
+      size="small"
+      label={status === 'ACTIVE' ? t('common.active') : t('common.inactive')}
+      color={status === 'ACTIVE' ? 'success' : 'default'}
+    />
+  );
+}
+
+export const renderStatus = (status: RecordStatus) => (
+  <RecordStatusChip status={status} />
 );

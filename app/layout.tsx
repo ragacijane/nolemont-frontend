@@ -21,7 +21,10 @@ export default function RootLayout({
   }, []);
 
   return (
-    <html lang="en">
+    <html lang="sr-Latn">
+      <head>
+        <title>Nolemont Magacin</title>
+      </head>
       <body suppressHydrationWarning={true}>
         <ThemeProvider theme={theme}>
           {loading ? (

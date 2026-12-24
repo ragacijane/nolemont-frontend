@@ -1,4 +1,4 @@
-export type RecordStatus = 'Aktivan' | 'Neaktivan';
+export type RecordStatus = 'ACTIVE' | 'INACTIVE';
 
 export interface EntityRecord {
   id: string;

@@ -44,4 +44,4 @@ export const PermissionEnum = {
   PERM_VERIFICATION_CREATE: 'PERM_VERIFICATION_CREATE',
   PERM_VERIFICATION_READ: 'PERM_VERIFICATION_READ',
   PERM_VERIFICATION_REJECT: 'PERM_VERIFICATION_REJECT',
-} as const satisfies Record<Permission, Permission>;
+} as const satisfies Partial<Record<Permission, Permission>>;

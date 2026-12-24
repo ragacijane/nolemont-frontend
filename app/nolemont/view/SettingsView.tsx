@@ -1,7 +1,10 @@
 'use client';
 
+import { describeLoadError } from '@/app/nolemont/utils/loadError';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Avatar,
   Box,
   Chip,
@@ -22,39 +25,38 @@ import {
   CreateInput,
   InventoryBrand,
   InventoryCategory,
-  InventoryLocation,
-  ToolBrand,
   ToolCatalogConfig,
 } from '@/app/nolemont/types';
-import { matchesToolCatalogFilters } from '@/app/nolemont/data/toolCatalogFilters';
 import {
   getToolOptionName,
+  matchesToolCatalogFilters,
   sortToolOptions,
-} from '@/app/nolemont/data/toolCatalogConfiguration';
+} from '@/app/nolemont/utils/toolCatalog';
 
 const initialValue: CreateInput<ArticlePrefill> = {
-  brand: 'Makita',
+  brandId: '',
+  brand: '',
   name: '',
   modelNumber: '',
   catalogNumber: '',
   categoryId: '',
-  defaultLocationId: '',
-  powerSourceId: 'battery',
-  toolGroupId: 'drilling-fastening',
-  toolTypeId: 'drill',
-  impactTypeId: 'no-impact',
+  powerSourceId: '',
+  toolGroupId: '',
+  toolTypeId: '',
+  impactTypeId: '',
   serialNumberHint: '',
   imagePath: '',
-  status: 'Aktivan',
+  status: 'ACTIVE',
 };
 
 export default function SettingsView() {
+  const { t } = useTranslation();
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
-  const [locations, setLocations] = useState<InventoryLocation[]>([]);
   const [brands, setBrands] = useState<InventoryBrand[]>([]);
   const [config, setConfig] = useState<ToolCatalogConfig | null>(null);
   const [loading, setLoading] = useState(true);
-  const [brandFilter, setBrandFilter] = useState<ToolBrand | 'All'>('All');
+  const [error, setError] = useState<string | null>(null);
+  const [brandFilter, setBrandFilter] = useState('All');
   const [powerFilter, setPowerFilter] = useState('All');
   const [groupFilter, setGroupFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -63,17 +65,19 @@ export default function SettingsView() {
   useEffect(() => {
     Promise.all([
       nolemontApi.categories.list(),
-      nolemontApi.locations.list(),
       nolemontApi.brands.list(),
       nolemontApi.toolCatalogConfig.get(),
-    ]).then(([categoryItems, locationItems, brandItems, catalogConfig]) => {
-      setCategories(categoryItems);
-      setLocations(locationItems);
-      setBrands(brandItems);
-      setConfig(catalogConfig);
-      setLoading(false);
-    });
-  }, []);
+    ])
+      .then(([categoryItems, brandItems, catalogConfig]) => {
+        setCategories(categoryItems);
+        setBrands(brandItems);
+        setConfig(catalogConfig);
+      })
+      .catch(loadError =>
+        setError(describeLoadError(t('prefills.unavailable'), loadError))
+      )
+      .finally(() => setLoading(false));
+  }, [t]);
 
   const availableToolTypes = useMemo(
     () =>
@@ -93,6 +97,7 @@ export default function SettingsView() {
     setImpactFilter('All');
   };
 
+  if (error) return <Alert severity="error">{error}</Alert>;
   if (loading || !config)
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
@@ -112,32 +117,32 @@ export default function SettingsView() {
 
   const fields: EntityField<ArticlePrefill>[] = [
     {
-      key: 'brand',
-      label: 'Brend',
+      key: 'brandId',
+      label: t('tools.brand'),
       type: 'select',
       required: true,
-      options: brands.map(item => item.name),
+      options: () => selectOptions(brands),
     },
-    { key: 'name', label: 'Naziv artikla', required: true },
-    { key: 'modelNumber', label: 'Oznaka modela', required: true },
-    { key: 'catalogNumber', label: 'Kataloški broj / SKU' },
+    { key: 'name', label: t('tools.tool_name'), required: true },
+    { key: 'modelNumber', label: t('prefills.model'), required: true },
+    { key: 'catalogNumber', label: t('tools.catalog_number_sku') },
     {
       key: 'powerSourceId',
-      label: 'Izvor napajanja',
+      label: t('tools.power_source'),
       type: 'select',
       required: true,
       options: () => selectOptions(config.powerSources),
     },
     {
       key: 'toolGroupId',
-      label: 'Funkcionalna grupa',
+      label: t('tools.tool_group'),
       type: 'select',
       required: true,
       options: () => selectOptions(config.groups),
     },
     {
       key: 'toolTypeId',
-      label: 'Tip alata',
+      label: t('tools.tool_type'),
       type: 'select',
       required: true,
       options: form =>
@@ -147,45 +152,36 @@ export default function SettingsView() {
     },
     {
       key: 'impactTypeId',
-      label: 'Režim udara',
+      label: t('tools.impact_type'),
       type: 'select',
       required: true,
       options: () => selectOptions(config.impactTypes),
     },
     {
       key: 'categoryId',
-      label: 'Poslovna kategorija',
+      label: t('tools.category'),
       type: 'select',
       required: true,
       options: categories.map(item => ({ value: item.id, label: item.name })),
     },
-    {
-      key: 'defaultLocationId',
-      label: 'Podrazumevana lokacija',
-      type: 'select',
-      options: [
-        { value: '', label: 'Bez podrazumevane lokacije' },
-        ...locations.map(item => ({
-          value: item.id,
-          label: item.name,
-        })),
-      ],
-    },
-    { key: 'serialNumberHint', label: 'Format / pomoć za serijski broj' },
-    { key: 'imagePath', label: 'Putanja mini slike', required: true },
+    { key: 'serialNumberHint', label: t('prefills.serial_hint') },
+    { key: 'imagePath', label: t('prefills.image_path') },
     {
       key: 'status',
-      label: 'Status',
+      label: t('common.status'),
       type: 'select',
       required: true,
-      options: ['Aktivan', 'Neaktivan'],
+      options: [
+        { value: 'ACTIVE', label: t('common.active') },
+        { value: 'INACTIVE', label: t('common.inactive') },
+      ],
     },
   ];
 
   const columns: EntityColumn<ArticlePrefill>[] = [
     {
       key: 'imagePath',
-      label: 'Slika',
+      label: t('prefills.image'),
       render: item => (
         <Avatar
           variant="rounded"
@@ -199,7 +195,7 @@ export default function SettingsView() {
     },
     {
       key: 'brand',
-      label: 'Brend',
+      label: t('tools.brand'),
       render: item => (
         <Chip
           size="small"
@@ -217,7 +213,7 @@ export default function SettingsView() {
     },
     {
       key: 'name',
-      label: 'Artikal',
+      label: t('tools.tool'),
       render: item => (
         <Box>
           <Typography variant="subtitle2" fontWeight={700}>
@@ -231,23 +227,23 @@ export default function SettingsView() {
     },
     {
       key: 'powerSourceId',
-      label: 'Izvor napajanja',
+      label: t('tools.power_source'),
       render: item =>
         getToolOptionName(config.powerSources, item.powerSourceId),
     },
     {
       key: 'toolGroupId',
-      label: 'Funkcionalna grupa',
+      label: t('tools.tool_group'),
       render: item => getToolOptionName(config.groups, item.toolGroupId),
     },
     {
       key: 'toolTypeId',
-      label: 'Tip',
+      label: t('tools.type'),
       render: item => getToolOptionName(config.types, item.toolTypeId),
     },
     {
       key: 'status',
-      label: 'Status',
+      label: t('common.status'),
       render: item => renderStatus(item.status),
     },
   ];
@@ -256,46 +252,44 @@ export default function SettingsView() {
     <Stack spacing={2}>
       <Box sx={{ px: { xs: 2, md: 4 }, pt: { xs: 2, md: 4 } }}>
         <Typography variant="body2" color="text.secondary">
-          Prefill čuva model i kataloški broj. Serijski ili evidencioni broj se
-          unosi u zapis artikla.
+          {t('prefills.hint')}
         </Typography>
       </Box>
       <EntityManagementView
-        title="Podešavanja artikala"
-        description="Prefill šabloni za brendirane akumulatorske i električne alate."
-        singularLabel="Prefill šablon"
-        emptyMessage="Nema alata koji odgovaraju izabranim filterima."
-        initialValue={{ ...initialValue, brand: brands[0]?.name ?? '' }}
+        title={t('prefills.title')}
+        description={t('prefills.description')}
+        singularLabel={t('prefills.singular')}
+        emptyMessage={t('prefills.empty')}
+        initialValue={initialValue}
         fields={fields}
         columns={columns}
         resource={nolemontApi.prefills}
+        permissionGroup="PERM_CATALOG"
         getEntityName={item => `${item.brand} ${item.modelNumber}`}
         filterContent={
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
             <TextField
               select
-              label="Brend"
+              label={t('tools.brand')}
               value={brandFilter}
-              onChange={event =>
-                setBrandFilter(event.target.value as ToolBrand | 'All')
-              }
+              onChange={event => setBrandFilter(event.target.value)}
               fullWidth
             >
-              <MenuItem value="All">Svi</MenuItem>
+              <MenuItem value="All">{t('common.all')}</MenuItem>
               {brands.map(item => (
-                <MenuItem key={item.id} value={item.name}>
+                <MenuItem key={item.id} value={item.id}>
                   {item.name}
                 </MenuItem>
               ))}
             </TextField>
             <TextField
               select
-              label="Izvor napajanja"
+              label={t('tools.power_source')}
               value={powerFilter}
               onChange={event => setPowerFilter(event.target.value)}
               fullWidth
             >
-              <MenuItem value="All">Svi</MenuItem>
+              <MenuItem value="All">{t('common.all')}</MenuItem>
               {sortToolOptions(config.powerSources).map(item => (
                 <MenuItem key={item.id} value={item.id}>
                   {item.name}
@@ -304,7 +298,7 @@ export default function SettingsView() {
             </TextField>
             <TextField
               select
-              label="Funkcionalna grupa"
+              label={t('tools.tool_group')}
               value={groupFilter}
               onChange={event => {
                 setGroupFilter(event.target.value);
@@ -312,7 +306,7 @@ export default function SettingsView() {
               }}
               fullWidth
             >
-              <MenuItem value="All">Sve grupe</MenuItem>
+              <MenuItem value="All">{t('tools.all_groups')}</MenuItem>
               {sortToolOptions(config.groups).map(item => (
                 <MenuItem key={item.id} value={item.id}>
                   {item.name}
@@ -321,13 +315,13 @@ export default function SettingsView() {
             </TextField>
             <TextField
               select
-              label="Tip alata"
+              label={t('tools.tool_type')}
               value={typeFilter}
               disabled={groupFilter === 'All'}
               onChange={event => setTypeFilter(event.target.value)}
               fullWidth
             >
-              <MenuItem value="All">Svi tipovi</MenuItem>
+              <MenuItem value="All">{t('tools.all_types')}</MenuItem>
               {availableToolTypes.map(item => (
                 <MenuItem key={item.id} value={item.id}>
                   {item.name}
@@ -336,12 +330,12 @@ export default function SettingsView() {
             </TextField>
             <TextField
               select
-              label="Režim udara"
+              label={t('tools.impact_type')}
               value={impactFilter}
               onChange={event => setImpactFilter(event.target.value)}
               fullWidth
             >
-              <MenuItem value="All">Sve</MenuItem>
+              <MenuItem value="All">{t('common.all_kinds')}</MenuItem>
               {sortToolOptions(config.impactTypes).map(item => (
                 <MenuItem key={item.id} value={item.id}>
                   {item.name}
@@ -349,7 +343,7 @@ export default function SettingsView() {
               ))}
             </TextField>
             <Chip
-              label="Resetuj filtere"
+              label={t('common.reset_filters')}
               onClick={resetFilters}
               variant="outlined"
               sx={{ height: 56, px: 1 }}
@@ -358,7 +352,7 @@ export default function SettingsView() {
         }
         filterItem={item =>
           matchesToolCatalogFilters(item, {
-            brand: brandFilter,
+            brandId: brandFilter,
             powerSourceId: powerFilter,
             toolGroupId: groupFilter,
             toolTypeId: typeFilter,

@@ -40,10 +40,11 @@
   },
   "sidebar": {
     "dashboard": "Dashboard",
-    "tools": "Articles",
+    "tools": "Tools",
     "transfers": "Transfers",
+    "delivery_notes": "Delivery notes",
     "users": "Users",
-    "locations": "Locations",
+    "locations": "Construction sites",
     "categories": "Categories",
     "settings": "Settings",
     "inventory_management": "Inventory management"

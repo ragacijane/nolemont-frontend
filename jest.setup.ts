@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom';
+import '@/i18n';
 
 if (typeof window !== 'undefined') {
   Object.defineProperty(window, 'matchMedia', {
@@ -15,18 +16,6 @@ if (typeof window !== 'undefined') {
     }),
   });
 }
-
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => key,
-    i18n: { changeLanguage: async () => {} },
-  }),
-  Trans: ({ i18nKey }: { i18nKey: string }) => i18nKey,
-  initReactI18next: {
-    type: '3rdParty',
-    init: () => {},
-  },
-}));
 
 jest.mock('next/navigation', () => ({
   useRouter: () => ({

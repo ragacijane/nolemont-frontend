@@ -2,12 +2,16 @@ import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Image from 'next/image';
+import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined';
 import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined';
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import { useTranslation } from 'react-i18next';
+import { getRoutePermission } from '@/app/nolemont/utils/access';
+import { usePermissions } from '@/components/auth/usePermissions';
 
 /**
  * Props for the Sidebar component
@@ -49,6 +53,7 @@ interface SidebarProps {
  */
 const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
   const { t } = useTranslation();
+  const { can } = usePermissions();
   const pathname = usePathname() || '';
   const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
   const sidebar = useRef<HTMLDivElement | null>(null);
@@ -80,31 +85,44 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
 
   const navigationItems = [
     {
-      href: '/nolemont',
+      href: '/',
+      icon: <DashboardOutlinedIcon />,
+      label: t('sidebar.dashboard'),
+    },
+    {
+      href: '/tools',
       icon: <Inventory2OutlinedIcon />,
       label: t('sidebar.tools'),
     },
     {
-      href: '/nolemont/transfers',
+      href: '/transfers',
       icon: <SwapHorizRoundedIcon />,
       label: t('sidebar.transfers'),
     },
     {
-      href: '/nolemont/locations',
+      href: '/delivery-notes',
+      icon: <DescriptionOutlinedIcon />,
+      label: t('sidebar.delivery_notes'),
+    },
+    {
+      href: '/locations',
       icon: <PlaceOutlinedIcon />,
       label: t('sidebar.locations'),
     },
     {
-      href: '/nolemont/categories',
+      href: '/categories',
       icon: <CategoryOutlinedIcon />,
       label: t('sidebar.categories'),
     },
     {
-      href: '/nolemont/users',
+      href: '/users',
       icon: <PeopleAltOutlinedIcon />,
       label: t('sidebar.users'),
     },
-  ];
+  ].filter(item => {
+    const permission = getRoutePermission(item.href);
+    return !permission || can(permission);
+  });
 
   return (
     <aside
@@ -157,7 +175,7 @@ const Sidebar = ({ sidebarOpen, setSidebarOpen }: SidebarProps) => {
           <ul className="mb-6 flex flex-col gap-1.5">
             {navigationItems.map(item => {
               const isActive =
-                item.href === '/nolemont'
+                item.href === '/'
                   ? pathname === item.href
                   : pathname.startsWith(item.href);
 

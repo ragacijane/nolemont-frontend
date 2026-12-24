@@ -1,8 +1,13 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import NextLink from 'next/link';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import {
@@ -11,6 +16,7 @@ import {
   Button,
   CircularProgress,
   Divider,
+  Link,
   Paper,
   Stack,
   Table,
@@ -20,19 +26,37 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
+import { usePermissions } from '@/components/auth/usePermissions';
 import TransferDialog from '@/app/nolemont/components/TransferDialog';
 import { nolemontApi } from '@/app/nolemont/api';
+import AddPiecesDialog from '@/app/nolemont/components/AddPiecesDialog';
+import ConfirmDeleteDialog from '@/app/nolemont/components/ConfirmDeleteDialog';
+import SerialNumberDialog from '@/app/nolemont/components/SerialNumberDialog';
+import { PieceStatusChip } from '@/app/nolemont/components/StatusChips';
+import {
+  TableActionsCell,
+  TableActionsHeadCell,
+  TableIconButton,
+} from '@/app/nolemont/components/TableActions';
+import { useDeleteConfirmation } from '@/app/nolemont/components/useDeleteConfirmation';
+import { formatDate } from '@/app/nolemont/utils/format';
 import {
   ArticleTransfer,
   InventoryCategory,
   InventoryItem,
   InventoryLocation,
   ToolCatalogConfig,
+  ToolSerialNumber,
+  getInventoryDisplayName,
   getInventoryQuantity,
 } from '@/app/nolemont/types';
-import { getToolOptionName } from '@/app/nolemont/data/toolCatalogConfiguration';
+import { getToolOptionName } from '@/app/nolemont/utils/toolCatalog';
 
 export default function ArticleDetailsView({ itemId }: { itemId: string }) {
+  const { t } = useTranslation();
+  const { can } = usePermissions();
+  const canUpdate = can('PERM_ARTICLE_UPDATE');
+  const canDelete = can('PERM_ARTICLE_DELETE');
   const router = useRouter();
   const [item, setItem] = useState<InventoryItem | null>(null);
   const [locations, setLocations] = useState<InventoryLocation[]>([]);
@@ -40,11 +64,14 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
   const [config, setConfig] = useState<ToolCatalogConfig | null>(null);
   const [history, setHistory] = useState<ArticleTransfer[]>([]);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [editedPiece, setEditedPiece] = useState<ToolSerialNumber | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const [article, locationRows, categoryRows, catalogConfig, transfers] =
         await Promise.all([
@@ -54,18 +81,21 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
           nolemontApi.toolCatalogConfig.get(),
           nolemontApi.transfers.list({ articleId: itemId }),
         ]);
-      if (!article) setError('Traženi artikal ne postoji.');
       setItem(article);
       setLocations(locationRows);
       setCategories(categoryRows);
       setConfig(catalogConfig);
       setHistory(transfers);
-    } catch {
-      setError('Podaci o artiklu trenutno nisu dostupni.');
+    } catch (loadError) {
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : t('tools.details_unavailable')
+      );
     } finally {
       setLoading(false);
     }
-  }, [itemId]);
+  }, [itemId, t]);
   useEffect(() => {
     load();
   }, [load]);
@@ -73,6 +103,14 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
     () => new Map(locations.map(row => [row.id, row.name])),
     [locations]
   );
+  const pieceDeletion = useDeleteConfirmation<ToolSerialNumber>({
+    onDelete: piece =>
+      nolemontApi.inventory.removeSerialNumber(itemId, piece.id),
+    onDeleted: async () => {
+      toast.success(t('pieces.deleted'));
+      await load();
+    },
+  });
   if (loading)
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', py: 10 }}>
@@ -80,40 +118,46 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
       </Box>
     );
   if (!item || !config)
-    return <Alert severity="error">{error ?? 'Artikal ne postoji.'}</Alert>;
+    return <Alert severity="error">{error ?? t('tools.not_found')}</Alert>;
 
   const details = [
-    ['Brend', item.brand],
-    ['Model', item.modelNumber],
-    ['Kataloški broj', item.catalogNumber],
-    ['Serijski broj', item.serialNumber],
-    ['Interna oznaka', item.id],
+    [t('tools.brand'), item.brand],
+    [t('tools.model'), item.modelNumber],
+    [t('tools.catalog_number'), item.catalogNumber],
+    [t('common.code'), item.code],
+    [t('common.unit'), item.unit],
     [
-      'Poslovna kategorija',
+      t('tools.category'),
       categories.find(row => row.id === item.categoryId)?.name,
     ],
     [
-      'Funkcionalna grupa',
+      t('tools.tool_group'),
       item.toolGroupId
         ? getToolOptionName(config.groups, item.toolGroupId)
         : '',
     ],
     [
-      'Tip',
+      t('tools.type'),
       item.toolTypeId ? getToolOptionName(config.types, item.toolTypeId) : '',
     ],
     [
-      'Izvor napajanja',
+      t('tools.power_source'),
       item.powerSourceId
         ? getToolOptionName(config.powerSources, item.powerSourceId)
         : '',
     ],
     [
-      'Režim udara',
+      t('tools.impact_type'),
       item.impactTypeId
         ? getToolOptionName(config.impactTypes, item.impactTypeId)
         : '',
     ],
+    [
+      t('tools.purchase_date'),
+      item.purchaseDate && formatDate(item.purchaseDate),
+    ],
+    [t('tools.vendor'), item.vendor],
+    [t('tools.invoice_number'), item.invoiceNumber],
   ].filter(([, value]) => value);
 
   return (
@@ -129,10 +173,10 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
         <Button
           color="inherit"
           startIcon={<ArrowBackRoundedIcon />}
-          onClick={() => router.push('/nolemont')}
+          onClick={() => router.push('/tools')}
           sx={{ alignSelf: 'flex-start' }}
         >
-          Nazad na artikle
+          {t('tools.back')}
         </Button>
         {error && <Alert severity="error">{error}</Alert>}
         <Stack
@@ -142,31 +186,42 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
         >
           <Box>
             <Typography variant="h4" fontWeight={700}>
-              {item.brand} {item.modelNumber || item.name}
+              {getInventoryDisplayName(item)}
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
               {item.name}
             </Typography>
           </Box>
-          <Stack direction="row" spacing={1}>
-            <Button
-              variant="outlined"
-              startIcon={<EditOutlinedIcon />}
-              onClick={() =>
-                router.push(
-                  `/nolemont/tools/${encodeURIComponent(item.id)}/edit`
-                )
-              }
-            >
-              Izmeni
-            </Button>
-            <Button
-              variant="contained"
-              startIcon={<SwapHorizRoundedIcon />}
-              onClick={() => setMoveOpen(true)}
-            >
-              Premesti
-            </Button>
+          <Stack direction="row" spacing={1} alignItems="center">
+            {canUpdate && (
+              <Button
+                variant="outlined"
+                startIcon={<EditOutlinedIcon />}
+                onClick={() =>
+                  router.push(`/tools/${encodeURIComponent(item.id)}/edit`)
+                }
+              >
+                {t('common.edit')}
+              </Button>
+            )}
+            {can('PERM_ARTICLE_CREATE') && (
+              <Button
+                variant="outlined"
+                startIcon={<AddRoundedIcon />}
+                onClick={() => setAddOpen(true)}
+              >
+                {t('pieces.add')}
+              </Button>
+            )}
+            {can('PERM_TRANSFER_CREATE') && (
+              <Button
+                variant="contained"
+                startIcon={<SwapHorizRoundedIcon />}
+                onClick={() => setMoveOpen(true)}
+              >
+                {t('transfers.move')}
+              </Button>
+            )}
           </Stack>
         </Stack>
         <Paper
@@ -178,7 +233,7 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
           }}
         >
           <Typography variant="h6" fontWeight={700}>
-            Osnovni podaci
+            {t('common.basic_info')}
           </Typography>
           <Divider sx={{ my: 2 }} />
           <Box
@@ -212,23 +267,23 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
         >
           <Box sx={{ p: 2.5 }}>
             <Typography variant="h6" fontWeight={700}>
-              Raspodela po lokacijama
+              {t('tools.distribution')}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Ukupno: {getInventoryQuantity(item)} komada
+              {t('common.total_label')} {getInventoryQuantity(item)} {item.unit}
             </Typography>
           </Box>
           <Table>
             <TableHead>
               <TableRow>
                 <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
-                  Lokacija
+                  {t('common.site_or_warehouse')}
                 </TableCell>
                 <TableCell
                   align="right"
                   sx={{ fontWeight: 700, bgcolor: 'grey.50' }}
                 >
-                  Količina
+                  {t('common.quantity')}
                 </TableCell>
               </TableRow>
             </TableHead>
@@ -237,7 +292,7 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
                 <TableRow key={allocation.locationId}>
                   <TableCell>
                     {locationMap.get(allocation.locationId) ??
-                      'Nepoznata lokacija'}
+                      t('sites.unknown')}
                   </TableCell>
                   <TableCell align="right">{allocation.quantity}</TableCell>
                 </TableRow>
@@ -245,6 +300,75 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
             </TableBody>
           </Table>
         </Paper>
+        {item.serialTracked && (
+          <Paper
+            elevation={0}
+            sx={{
+              border: theme => `1px solid ${theme.palette.divider}`,
+              borderRadius: 3,
+              overflow: 'hidden',
+            }}
+          >
+            <Box sx={{ p: 2.5 }}>
+              <Typography variant="h6" fontWeight={700}>
+                {t('pieces.by_serial_number')}
+              </Typography>
+            </Box>
+            <Table>
+              <TableHead>
+                <TableRow>
+                  {[
+                    t('pieces.serial_number'),
+                    t('pieces.where'),
+                    t('common.status'),
+                    t('common.note'),
+                  ].map(label => (
+                    <TableCell
+                      key={label}
+                      sx={{ fontWeight: 700, bgcolor: 'grey.50' }}
+                    >
+                      {label}
+                    </TableCell>
+                  ))}
+                  {(canUpdate || canDelete) && <TableActionsHeadCell />}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {item.serialNumbers.map(piece => (
+                  <TableRow key={piece.id} hover>
+                    <TableCell>{piece.serialNumber}</TableCell>
+                    <TableCell>
+                      {locationMap.get(piece.locationId) ?? t('sites.unknown')}
+                    </TableCell>
+                    <TableCell>
+                      <PieceStatusChip piece={piece} />
+                    </TableCell>
+                    <TableCell>{piece.note || '—'}</TableCell>
+                    {(canUpdate || canDelete) && (
+                      <TableActionsCell>
+                        {canUpdate && (
+                          <TableIconButton
+                            label={t('pieces.edit')}
+                            icon={EditOutlinedIcon}
+                            onClick={() => setEditedPiece(piece)}
+                          />
+                        )}
+                        {canDelete && (
+                          <TableIconButton
+                            label={t('pieces.delete')}
+                            icon={DeleteOutlineRoundedIcon}
+                            color="error"
+                            onClick={() => pieceDeletion.request(piece)}
+                          />
+                        )}
+                      </TableActionsCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Paper>
+        )}
         <Paper
           elevation={0}
           sx={{
@@ -255,19 +379,21 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
         >
           <Box sx={{ p: 2.5 }}>
             <Typography variant="h6" fontWeight={700}>
-              Istorija premeštanja
+              {t('transfers.history')}
             </Typography>
           </Box>
           <Table>
             <TableHead>
               <TableRow>
                 {[
-                  'Datum',
-                  'Sa lokacije',
-                  'Na lokaciju',
-                  'Količina',
-                  'Napomena',
-                  'Izvršio',
+                  t('common.date'),
+                  t('common.from'),
+                  t('common.to'),
+                  t('common.quantity'),
+                  t('pieces.serial_numbers'),
+                  t('common.note'),
+                  t('transfers.created_by'),
+                  t('delivery_notes.note'),
                 ].map(label => (
                   <TableCell
                     key={label}
@@ -281,19 +407,32 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
             <TableBody>
               {history.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
-                    Još nema evidentiranih premeštaja.
+                  <TableCell colSpan={8} align="center" sx={{ py: 5 }}>
+                    {t('transfers.none_yet')}
                   </TableCell>
                 </TableRow>
               ) : (
                 history.map(row => (
                   <TableRow key={row.id}>
-                    <TableCell>{row.date}</TableCell>
-                    <TableCell>{locationMap.get(row.fromLocationId)}</TableCell>
-                    <TableCell>{locationMap.get(row.toLocationId)}</TableCell>
+                    <TableCell>{formatDate(row.date)}</TableCell>
+                    <TableCell>{row.fromLocation.name}</TableCell>
+                    <TableCell>{row.toLocation.name}</TableCell>
                     <TableCell>{row.quantity}</TableCell>
+                    <TableCell>{row.serialNumbers.join(', ') || '—'}</TableCell>
                     <TableCell>{row.note || '—'}</TableCell>
                     <TableCell>{row.createdBy}</TableCell>
+                    <TableCell>
+                      {row.deliveryNote ? (
+                        <Link
+                          component={NextLink}
+                          href={`/delivery-notes/${row.deliveryNote.id}`}
+                        >
+                          {row.deliveryNote.number}
+                        </Link>
+                      ) : (
+                        '—'
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))
               )}
@@ -308,6 +447,24 @@ export default function ArticleDetailsView({ itemId }: { itemId: string }) {
         initialArticleId={item.id}
         onClose={() => setMoveOpen(false)}
         onCompleted={load}
+      />
+      <AddPiecesDialog
+        open={addOpen}
+        item={item}
+        onClose={() => setAddOpen(false)}
+        onAdded={setItem}
+      />
+      <SerialNumberDialog
+        itemId={item.id}
+        piece={editedPiece}
+        onClose={() => setEditedPiece(null)}
+        onSaved={setItem}
+      />
+      <ConfirmDeleteDialog
+        {...pieceDeletion.dialogProps}
+        title={t('pieces.delete_title')}
+        description={t('pieces.delete_hint')}
+        entityName={pieceDeletion.target?.serialNumber ?? ''}
       />
     </Box>
   );

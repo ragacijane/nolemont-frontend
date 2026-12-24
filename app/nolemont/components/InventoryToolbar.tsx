@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import SearchIcon from '@mui/icons-material/Search';
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import {
@@ -10,8 +11,12 @@ import {
   Paper,
   TextField,
 } from '@mui/material';
-import { INVENTORY_STATUSES, STATUS_LABELS } from '@/app/nolemont/constants';
 import {
+  INVENTORY_STATUSES,
+  STATUS_LABEL_KEYS,
+} from '@/app/nolemont/constants';
+import {
+  InventoryBrand,
   InventoryCategory,
   InventoryFilters,
   InventoryLocation,
@@ -23,7 +28,7 @@ interface Props {
   categories: InventoryCategory[];
   locations: InventoryLocation[];
   config: ToolCatalogConfig;
-  brands: string[];
+  brands: InventoryBrand[];
   onChange: <K extends keyof InventoryFilters>(
     key: K,
     value: InventoryFilters[K]
@@ -40,6 +45,7 @@ export default function InventoryToolbar({
   onChange,
   onReset,
 }: Props) {
+  const { t } = useTranslation();
   const types =
     filters.toolGroupId === 'All'
       ? []
@@ -68,9 +74,9 @@ export default function InventoryToolbar({
         }}
       >
         <TextField
-          label="Pretraga artikala"
+          label={t('tools.search')}
           value={filters.search}
-          placeholder="Naziv, model, interna oznaka ili serijski broj"
+          placeholder={t('tools.search_placeholder')}
           onChange={event => onChange('search', event.target.value)}
           sx={{
             ...fieldSx,
@@ -86,26 +92,26 @@ export default function InventoryToolbar({
         />
         <TextField
           select
-          label="Brend"
-          value={filters.brand}
-          onChange={event => onChange('brand', event.target.value)}
+          label={t('tools.brand')}
+          value={filters.brandId}
+          onChange={event => onChange('brandId', event.target.value)}
           sx={fieldSx}
         >
-          <MenuItem value="All">Svi brendovi</MenuItem>
+          <MenuItem value="All">{t('tools.all_brands')}</MenuItem>
           {brands.map(item => (
-            <MenuItem key={item} value={item}>
-              {item}
+            <MenuItem key={item.id} value={item.id}>
+              {item.name}
             </MenuItem>
           ))}
         </TextField>
         <TextField
           select
-          label="Izvor napajanja"
+          label={t('tools.power_source')}
           value={filters.powerSourceId}
           onChange={event => onChange('powerSourceId', event.target.value)}
           sx={fieldSx}
         >
-          <MenuItem value="All">Sva napajanja</MenuItem>
+          <MenuItem value="All">{t('tools.all_power_sources')}</MenuItem>
           {config.powerSources.map(item => (
             <MenuItem key={item.id} value={item.id}>
               {item.name}
@@ -114,7 +120,7 @@ export default function InventoryToolbar({
         </TextField>
         <TextField
           select
-          label="Funkcionalna grupa"
+          label={t('tools.tool_group')}
           value={filters.toolGroupId}
           onChange={event => {
             onChange('toolGroupId', event.target.value);
@@ -122,7 +128,7 @@ export default function InventoryToolbar({
           }}
           sx={fieldSx}
         >
-          <MenuItem value="All">Sve grupe</MenuItem>
+          <MenuItem value="All">{t('tools.all_groups')}</MenuItem>
           {config.groups.map(item => (
             <MenuItem key={item.id} value={item.id}>
               {item.name}
@@ -131,13 +137,13 @@ export default function InventoryToolbar({
         </TextField>
         <TextField
           select
-          label="Tip"
+          label={t('tools.type')}
           disabled={filters.toolGroupId === 'All'}
           value={filters.toolTypeId}
           onChange={event => onChange('toolTypeId', event.target.value)}
           sx={fieldSx}
         >
-          <MenuItem value="All">Svi tipovi</MenuItem>
+          <MenuItem value="All">{t('tools.all_types')}</MenuItem>
           {types.map(item => (
             <MenuItem key={item.id} value={item.id}>
               {item.name}
@@ -146,12 +152,12 @@ export default function InventoryToolbar({
         </TextField>
         <TextField
           select
-          label="Režim udara"
+          label={t('tools.impact_type')}
           value={filters.impactTypeId}
           onChange={event => onChange('impactTypeId', event.target.value)}
           sx={fieldSx}
         >
-          <MenuItem value="All">Sve vrste</MenuItem>
+          <MenuItem value="All">{t('tools.all_impact_types')}</MenuItem>
           {config.impactTypes.map(item => (
             <MenuItem key={item.id} value={item.id}>
               {item.name}
@@ -160,12 +166,12 @@ export default function InventoryToolbar({
         </TextField>
         <TextField
           select
-          label="Poslovna kategorija"
+          label={t('tools.category')}
           value={filters.categoryId}
           onChange={event => onChange('categoryId', event.target.value)}
           sx={fieldSx}
         >
-          <MenuItem value="All">Sve kategorije</MenuItem>
+          <MenuItem value="All">{t('tools.all_categories')}</MenuItem>
           {categories.map(item => (
             <MenuItem key={item.id} value={item.id}>
               {item.name}
@@ -174,12 +180,12 @@ export default function InventoryToolbar({
         </TextField>
         <TextField
           select
-          label="Lokacija"
+          label={t('common.site_or_warehouse')}
           value={filters.locationId}
           onChange={event => onChange('locationId', event.target.value)}
           sx={fieldSx}
         >
-          <MenuItem value="All">Sve lokacije</MenuItem>
+          <MenuItem value="All">{t('common.all_places')}</MenuItem>
           {locations.map(item => (
             <MenuItem key={item.id} value={item.id}>
               {item.name}
@@ -188,16 +194,17 @@ export default function InventoryToolbar({
         </TextField>
         <TextField
           select
-          label="Status"
+          label={t('common.status')}
           value={filters.status}
           onChange={event =>
             onChange('status', event.target.value as InventoryFilters['status'])
           }
           sx={fieldSx}
         >
+          <MenuItem value="All">{t('tools.all_statuses')}</MenuItem>
           {INVENTORY_STATUSES.map(item => (
             <MenuItem key={item} value={item}>
-              {item === 'All' ? 'Svi statusi' : STATUS_LABELS[item]}
+              {t(STATUS_LABEL_KEYS[item])}
             </MenuItem>
           ))}
         </TextField>
@@ -211,7 +218,7 @@ export default function InventoryToolbar({
             gridColumn: { xs: 'span 1', sm: 'span 2' },
           }}
         >
-          Resetuj filtere
+          {t('common.reset_filters')}
         </Button>
       </Box>
     </Paper>

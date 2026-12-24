@@ -6,5 +6,5 @@ export default function UsersLayout({
 }: {
   children: ReactNode;
 }) {
-  redirect('/nolemont');
+  redirect('/users');
 }

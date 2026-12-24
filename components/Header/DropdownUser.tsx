@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import { useTranslation } from 'react-i18next';
+import { getRoleLabel } from '@/core/helpers/getRoleLabel';
 import { useCurrentUser } from '@/components/auth/CurrentUserProvider';
 
 const DropdownUser = () => {
@@ -65,7 +66,9 @@ const DropdownUser = () => {
           <span className="block text-sm font-medium text-black dark:text-white">
             {displayName}
           </span>
-          <span className="block text-xs">{userRole?.name ?? ''}</span>
+          <span className="block text-xs">
+            {userRole ? getRoleLabel(userRole.name) : ''}
+          </span>
         </span>
 
         <span className="h-12 w-12 rounded-full">

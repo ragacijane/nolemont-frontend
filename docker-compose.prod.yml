@@ -1,28 +1,34 @@
-name: nolemont-frontend
+# Must differ from the old "nolemont-frontend" install on the server: Compose
+# finds containers by project name and would replace its container.
+name: nolemont-magacin-frontend
 
 services:
   app:
     image: ${DOCKER_IMAGE:?DOCKER_IMAGE is required}
-    container_name: nolemont-frontend-app
+    container_name: nolemont-magacin-frontend
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
       NODE_ENV: production
-      APP_ENVIRONMENT: production
-      PORT: ${PORT:?PORT is required}
-      NEXTAUTH_URL: ${NEXTAUTH_URL}
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
-      NEXT_PUBLIC_URL: ${NEXT_PUBLIC_URL}
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
     ports:
-      - '${PORT:?PORT is required}:${PORT:?PORT is required}'
-    expose:
-      - '${PORT:?PORT is required}'
+      # Set PORT in an optional .env file if 3000 is taken on the server.
+      - '${PORT:-3000}:3000'
     networks:
-      - nolemont_frontend_network
+      - nolemont
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'node -e ''fetch("http://127.0.0.1:3000/signin").then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))''',
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 10s
 
 networks:
-  nolemont_frontend_network:
-    name: nolemont_frontend_network
-    driver: bridge
+  # Created by the deploy workflow and shared with the backend.
+  nolemont:
+    name: nolemont-net
+    external: true

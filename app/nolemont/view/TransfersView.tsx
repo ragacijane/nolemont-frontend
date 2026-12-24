@@ -1,14 +1,22 @@
 'use client';
 
+import { describeLoadError } from '@/app/nolemont/utils/loadError';
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import NextLink from 'next/link';
+import { useRouter } from 'next/navigation';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import SearchIcon from '@mui/icons-material/Search';
 import {
   Alert,
   Box,
   Button,
+  Checkbox,
+  Chip,
   CircularProgress,
   InputAdornment,
+  Link,
   MenuItem,
   Paper,
   Stack,
@@ -21,15 +29,45 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import toast from 'react-hot-toast';
+import { usePermissions } from '@/components/auth/usePermissions';
+import CreateDeliveryNoteDialog from '@/app/nolemont/components/CreateDeliveryNoteDialog';
 import TransferDialog from '@/app/nolemont/components/TransferDialog';
 import { nolemontApi } from '@/app/nolemont/api';
 import {
   ArticleTransfer,
+  DeliveryNote,
+  getInventoryDisplayName,
   InventoryItem,
   InventoryLocation,
 } from '@/app/nolemont/types';
+import { formatDate } from '@/app/nolemont/utils/format';
+import { useDebouncedValue } from '@/app/nolemont/utils/useDebouncedValue';
+
+type NoteFilter = 'without' | 'with' | 'all';
+
+const HAS_DELIVERY_NOTE: Record<NoteFilter, boolean | undefined> = {
+  without: false,
+  with: true,
+  all: undefined,
+};
+
+const COLUMN_KEYS = [
+  'common.date',
+  'tools.tool',
+  'pieces.serial_numbers',
+  'common.from',
+  'common.to',
+  'common.quantity',
+  'transfers.created_by',
+  'common.note',
+  'delivery_notes.note',
+];
 
 export default function TransfersView() {
+  const { t } = useTranslation();
+  const canCreate = usePermissions().can('PERM_TRANSFER_CREATE');
+  const router = useRouter();
   const [transfers, setTransfers] = useState<ArticleTransfer[]>([]);
   const [articles, setArticles] = useState<InventoryItem[]>([]);
   const [locations, setLocations] = useState<InventoryLocation[]>([]);
@@ -37,38 +75,102 @@ export default function TransfersView() {
   const [locationId, setLocationId] = useState('All');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [dialogOpen, setDialogOpen] = useState(false);
+  // By default, what still has to be dispatched.
+  const [noteFilter, setNoteFilter] = useState<NoteFilter>('without');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const debouncedSearch = useDebouncedValue(search);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [transferRows, articleRows, locationRows] = await Promise.all([
-        nolemontApi.transfers.list({ search, locationId, dateFrom, dateTo }),
-        nolemontApi.inventory.listAll(),
-        nolemontApi.locations.list(),
-      ]);
-      setTransfers(transferRows);
-      setArticles(articleRows);
-      setLocations(locationRows);
-    } catch {
-      setError('Premeštaji trenutno nisu dostupni.');
-    } finally {
-      setLoading(false);
-    }
-  }, [dateFrom, dateTo, locationId, search]);
+  const loadReferenceData = useCallback(async () => {
+    const [articleRows, locationRows] = await Promise.all([
+      nolemontApi.inventory.listAll(),
+      nolemontApi.locations.list(),
+    ]);
+    setArticles(articleRows);
+    setLocations(locationRows);
+  }, []);
+
   useEffect(() => {
-    load();
-  }, [load]);
-  const articleMap = useMemo(
-    () => new Map(articles.map(item => [item.id, item])),
-    [articles]
+    loadReferenceData().catch(loadError =>
+      setError(
+        describeLoadError(t('transfers.reference_data_failed'), loadError)
+      )
+    );
+  }, [loadReferenceData, t]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    nolemontApi.transfers
+      .list({
+        search: debouncedSearch,
+        locationId,
+        dateFrom,
+        dateTo,
+        hasDeliveryNote: HAS_DELIVERY_NOTE[noteFilter],
+      })
+      .then(rows => {
+        if (!active) return;
+        setTransfers(rows);
+        // The selection never contains transfers that are no longer visible.
+        setSelectedIds(previous =>
+          previous.filter(id =>
+            rows.some(row => row.id === id && !row.deliveryNote)
+          )
+        );
+      })
+      .catch(loadError => {
+        if (active)
+          setError(describeLoadError(t('transfers.unavailable'), loadError));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [dateFrom, dateTo, debouncedSearch, locationId, noteFilter, reloadKey, t]);
+
+  const reload = () => setReloadKey(previous => previous + 1);
+  const selectable = useMemo(
+    () => transfers.filter(transfer => !transfer.deliveryNote),
+    [transfers]
   );
-  const locationMap = useMemo(
-    () => new Map(locations.map(item => [item.id, item.name])),
-    [locations]
+  const selected = useMemo(
+    () => selectable.filter(transfer => selectedIds.includes(transfer.id)),
+    [selectable, selectedIds]
   );
+  const allSelected =
+    selectable.length > 0 && selected.length === selectable.length;
+
+  const toggle = (id: string) =>
+    setSelectedIds(previous =>
+      previous.includes(id)
+        ? previous.filter(item => item !== id)
+        : [...previous, id]
+    );
+
+  const handleNotesCreated = (notes: DeliveryNote[], completed: boolean) => {
+    toast.success(
+      notes.length === 1
+        ? t('delivery_notes.created', { number: notes[0].number })
+        : t('delivery_notes.created_many', {
+            numbers: notes.map(item => item.number).join(', '),
+          })
+    );
+    if (!completed) {
+      reload();
+      return;
+    }
+    router.push(
+      notes.length === 1 ? `/delivery-notes/${notes[0].id}` : '/delivery-notes'
+    );
+  };
 
   return (
     <Box
@@ -87,19 +189,32 @@ export default function TransfersView() {
         >
           <Box>
             <Typography variant="h4" fontWeight={700}>
-              Premeštaji
+              {t('transfers.title')}
             </Typography>
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-              Istorija kretanja artikala između lokacija.
+              {t('transfers.description')}
             </Typography>
           </Box>
-          <Button
-            variant="contained"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => setDialogOpen(true)}
-          >
-            Novo premeštanje
-          </Button>
+          {canCreate && (
+            <Stack direction="row" spacing={1} alignItems="center">
+              <Button
+                variant="outlined"
+                startIcon={<DescriptionOutlinedIcon />}
+                disabled={selected.length === 0}
+                onClick={() => setNoteOpen(true)}
+              >
+                {t('delivery_notes.create')}
+                {selected.length > 0 ? ` (${selected.length})` : ''}
+              </Button>
+              <Button
+                variant="contained"
+                startIcon={<AddRoundedIcon />}
+                onClick={() => setTransferOpen(true)}
+              >
+                {t('transfers.new')}
+              </Button>
+            </Stack>
+          )}
         </Stack>
         {error && <Alert severity="error">{error}</Alert>}
         <Paper
@@ -110,10 +225,10 @@ export default function TransfersView() {
             borderRadius: 3,
           }}
         >
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+          <Stack direction={{ xs: 'column', lg: 'row' }} spacing={2}>
             <TextField
               fullWidth
-              placeholder="Artikal, model ili napomena"
+              placeholder={t('transfers.search_placeholder')}
               value={search}
               onChange={event => setSearch(event.target.value)}
               InputProps={{
@@ -126,12 +241,25 @@ export default function TransfersView() {
             />
             <TextField
               select
-              label="Lokacija"
+              label={t('delivery_notes.note')}
+              value={noteFilter}
+              onChange={event =>
+                setNoteFilter(event.target.value as NoteFilter)
+              }
+              sx={{ minWidth: 180 }}
+            >
+              <MenuItem value="without">{t('transfers.without_note')}</MenuItem>
+              <MenuItem value="with">{t('transfers.with_note')}</MenuItem>
+              <MenuItem value="all">{t('transfers.all')}</MenuItem>
+            </TextField>
+            <TextField
+              select
+              label={t('common.site_or_warehouse')}
               value={locationId}
               onChange={event => setLocationId(event.target.value)}
-              sx={{ minWidth: 220 }}
+              sx={{ minWidth: 200 }}
             >
-              <MenuItem value="All">Sve lokacije</MenuItem>
+              <MenuItem value="All">{t('common.all_places')}</MenuItem>
               {locations.map(item => (
                 <MenuItem key={item.id} value={item.id}>
                   {item.name}
@@ -139,18 +267,20 @@ export default function TransfersView() {
               ))}
             </TextField>
             <TextField
-              label="Od datuma"
+              label={t('transfers.date_from')}
               type="date"
               InputLabelProps={{ shrink: true }}
               value={dateFrom}
               onChange={event => setDateFrom(event.target.value)}
+              sx={{ minWidth: 150 }}
             />
             <TextField
-              label="Do datuma"
+              label={t('transfers.date_to')}
               type="date"
               InputLabelProps={{ shrink: true }}
               value={dateTo}
               onChange={event => setDateTo(event.target.value)}
+              sx={{ minWidth: 150 }}
             />
           </Stack>
         </Paper>
@@ -168,24 +298,34 @@ export default function TransfersView() {
             </Box>
           ) : (
             <TableContainer>
-              <Table sx={{ minWidth: 900 }}>
+              <Table sx={{ minWidth: 1000 }}>
                 <TableHead>
                   <TableRow>
-                    {[
-                      'Datum',
-                      'Artikal',
-                      'Model',
-                      'Sa lokacije',
-                      'Na lokaciju',
-                      'Količina',
-                      'Izvršio',
-                      'Napomena',
-                    ].map(label => (
+                    {canCreate && (
+                      <TableCell padding="checkbox" sx={{ bgcolor: 'grey.50' }}>
+                        <Checkbox
+                          checked={allSelected}
+                          indeterminate={selected.length > 0 && !allSelected}
+                          disabled={selectable.length === 0}
+                          inputProps={{
+                            'aria-label': t(
+                              'transfers.select_all_without_note'
+                            ),
+                          }}
+                          onChange={(_event, checked) =>
+                            setSelectedIds(
+                              checked ? selectable.map(item => item.id) : []
+                            )
+                          }
+                        />
+                      </TableCell>
+                    )}
+                    {COLUMN_KEYS.map(key => (
                       <TableCell
-                        key={label}
+                        key={key}
                         sx={{ fontWeight: 700, bgcolor: 'grey.50' }}
                       >
-                        {label}
+                        {t(key)}
                       </TableCell>
                     ))}
                   </TableRow>
@@ -193,31 +333,79 @@ export default function TransfersView() {
                 <TableBody>
                   {transfers.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} align="center" sx={{ py: 8 }}>
-                        Nema evidentiranih premeštaja.
+                      <TableCell
+                        colSpan={COLUMN_KEYS.length + (canCreate ? 1 : 0)}
+                        align="center"
+                        sx={{ py: 8 }}
+                      >
+                        {noteFilter === 'without'
+                          ? t('transfers.none_without_note')
+                          : t('transfers.none')}
                       </TableCell>
                     </TableRow>
                   ) : (
                     transfers.map(transfer => {
-                      const article = articleMap.get(transfer.articleId);
+                      const name = getInventoryDisplayName(transfer.article);
                       return (
-                        <TableRow key={transfer.id} hover>
-                          <TableCell>{transfer.date}</TableCell>
+                        <TableRow
+                          key={transfer.id}
+                          hover
+                          selected={selectedIds.includes(transfer.id)}
+                        >
+                          {canCreate && (
+                            <TableCell padding="checkbox">
+                              {!transfer.deliveryNote && (
+                                <Checkbox
+                                  checked={selectedIds.includes(transfer.id)}
+                                  inputProps={{
+                                    'aria-label': t('transfers.select', {
+                                      name,
+                                    }),
+                                  }}
+                                  onChange={() => toggle(transfer.id)}
+                                />
+                              )}
+                            </TableCell>
+                          )}
+                          <TableCell>{formatDate(transfer.date)}</TableCell>
                           <TableCell>
-                            {article?.name ?? transfer.articleId}
+                            <Typography variant="subtitle2" fontWeight={700}>
+                              {name}
+                            </Typography>
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                            >
+                              {transfer.article.code}
+                            </Typography>
                           </TableCell>
-                          <TableCell>{article?.modelNumber || '—'}</TableCell>
                           <TableCell>
-                            {locationMap.get(transfer.fromLocationId) ??
-                              'Nepoznata'}
+                            {transfer.serialNumbers.join(', ') || '—'}
                           </TableCell>
+                          <TableCell>{transfer.fromLocation.name}</TableCell>
+                          <TableCell>{transfer.toLocation.name}</TableCell>
                           <TableCell>
-                            {locationMap.get(transfer.toLocationId) ??
-                              'Nepoznata'}
+                            {transfer.quantity} {transfer.article.unit}
                           </TableCell>
-                          <TableCell>{transfer.quantity}</TableCell>
                           <TableCell>{transfer.createdBy}</TableCell>
                           <TableCell>{transfer.note || '—'}</TableCell>
+                          <TableCell>
+                            {transfer.deliveryNote ? (
+                              <Link
+                                component={NextLink}
+                                href={`/delivery-notes/${transfer.deliveryNote.id}`}
+                              >
+                                {transfer.deliveryNote.number}
+                              </Link>
+                            ) : (
+                              <Chip
+                                size="small"
+                                color="warning"
+                                variant="outlined"
+                                label={t('transfers.without_note')}
+                              />
+                            )}
+                          </TableCell>
                         </TableRow>
                       );
                     })
@@ -229,11 +417,20 @@ export default function TransfersView() {
         </Paper>
       </Stack>
       <TransferDialog
-        open={dialogOpen}
+        open={transferOpen}
         articles={articles}
         locations={locations}
-        onClose={() => setDialogOpen(false)}
-        onCompleted={load}
+        onClose={() => setTransferOpen(false)}
+        onCompleted={async () => {
+          reload();
+          await loadReferenceData();
+        }}
+      />
+      <CreateDeliveryNoteDialog
+        open={noteOpen}
+        transfers={selected}
+        onClose={() => setNoteOpen(false)}
+        onCreated={handleNotesCreated}
       />
     </Box>
   );

@@ -1,10 +1,12 @@
 'use client';
+import { useTranslation } from 'react-i18next';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
 import Image from 'next/image';
+import { getErrorMessage } from '@/core/helpers/getErrorMessage';
 import { useCurrentUser } from '@/components/auth/CurrentUserProvider';
 
-const DEFAULT_REDIRECT_PATH = '/nolemont';
+const DEFAULT_REDIRECT_PATH = '/';
 
 const resolveRedirectTarget = () => {
   const callbackUrl = new URL(window.location.href).searchParams.get(
@@ -17,8 +19,7 @@ const resolveRedirectTarget = () => {
     !callbackUrl.startsWith('/') ||
     callbackUrl.startsWith('//') ||
     callbackUrl === '/' ||
-    callbackUrl.startsWith('/signin') ||
-    callbackUrl.includes('/users')
+    callbackUrl.startsWith('/signin')
   ) {
     return DEFAULT_REDIRECT_PATH;
   }
@@ -27,23 +28,30 @@ const resolveRedirectTarget = () => {
 };
 
 export default function SignIn() {
+  const { t } = useTranslation();
   const router = useRouter();
   const { signIn } = useCurrentUser();
   const [data, setData] = useState<{ email: string; password: string }>({
     email: '',
     password: '',
   });
+  const [error, setError] = useState<string | null>(null);
   const [isSignInInProgress, setIsSignInInProgress] = useState(false);
 
   const signInUser = async (e: FormEvent) => {
     e.preventDefault();
+    if (!data.email.trim() || !data.password) {
+      setError(t('auth.credentials_required'));
+      return;
+    }
+    setError(null);
     setIsSignInInProgress(true);
 
     try {
       await signIn(data.email.trim(), data.password);
       router.push(resolveRedirectTarget());
-    } catch {
-      // The API client already shows the error message.
+    } catch (signInError) {
+      setError(getErrorMessage(signInError));
       setIsSignInInProgress(false);
     }
   };
@@ -67,15 +75,27 @@ export default function SignIn() {
         <div className="w-full bg-white rounded-lg shadow-sm dark:border md:mt-0 sm:max-w-md xl:p-0 dark:bg-gray-800 dark:border-gray-700">
           <div className="p-6 space-y-4 md:space-y-6 sm:p-8">
             <h1 className="text-xl font-bold leading-tight tracking-tight text-gray-900 md:text-2xl dark:text-white">
-              Sign in
+              {t('auth.sign_in')}
             </h1>
-            <form className="space-y-4 md:space-y-6" onSubmit={signInUser}>
+            <form
+              className="space-y-4 md:space-y-6"
+              onSubmit={signInUser}
+              noValidate
+            >
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+                >
+                  {error}
+                </p>
+              )}
               <div>
                 <label
                   htmlFor="email"
                   className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
                 >
-                  Email
+                  {t('auth.email')}
                 </label>
                 <input
                   type="email"
@@ -96,7 +116,7 @@ export default function SignIn() {
                   htmlFor="password"
                   className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
                 >
-                  Password
+                  {t('auth.password')}
                 </label>
                 <input
                   type="password"
@@ -120,10 +140,10 @@ export default function SignIn() {
                 {isSignInInProgress ? (
                   <span className="inline-flex items-center gap-2">
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-solid border-white border-t-transparent"></span>
-                    Signing in...
+                    {t('auth.signing_in')}
                   </span>
                 ) : (
-                  'Sign in'
+                  t('auth.submit')
                 )}
               </button>
             </form>

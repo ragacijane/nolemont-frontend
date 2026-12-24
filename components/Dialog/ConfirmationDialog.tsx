@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Button,
   Dialog,
@@ -21,17 +22,18 @@ interface ConfirmationDialogProps {
 
 const ConfirmationDialog = ({
   open,
-  title = 'Are you sure?',
+  title,
   description,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   onClose,
   onConfirm,
   confirmColor = 'primary',
 }: ConfirmationDialogProps) => {
+  const { t } = useTranslation();
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogTitle>{title}</DialogTitle>
+      <DialogTitle>{title ?? t('general.confirm_question')}</DialogTitle>
       {description && (
         <DialogContent>
           <DialogContentText>{description}</DialogContentText>
@@ -39,7 +41,7 @@ const ConfirmationDialog = ({
       )}
       <DialogActions sx={{ padding: '0 1.6rem 1.6rem 0' }}>
         <Button sx={{ marginRight: '0.8rem' }} onClick={onClose}>
-          {cancelLabel}
+          {cancelLabel ?? t('general.cancel')}
         </Button>
         <Button
           variant="contained"
@@ -49,7 +51,7 @@ const ConfirmationDialog = ({
             onConfirm();
           }}
         >
-          {confirmLabel}
+          {confirmLabel ?? t('general.yes')}
         </Button>
       </DialogActions>
     </Dialog>

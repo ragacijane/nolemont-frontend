@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
 import AddAPhotoOutlinedIcon from '@mui/icons-material/AddAPhotoOutlined';
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined';
@@ -15,29 +16,31 @@ import {
 
 interface ArticleThumbnailProps {
   item: InventoryItem;
-  onChanged: (item: InventoryItem) => void;
+  /** Left out when the user may not change the image. */
+  onChanged?: (item: InventoryItem) => void;
   size?: number;
 }
 
-/** Thumbnail artikla sa mini uploadom (kamera u uglu) preko nolemontApi. */
+/** Tool thumbnail with a small upload button in the corner. */
 export default function ArticleThumbnail({
   item,
   onChanged,
   size = 96,
 }: ArticleThumbnailProps) {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [broken, setBroken] = useState(false);
   const showImage = Boolean(item.imagePath) && !broken;
-  const label = item.imagePath ? 'Promeni sliku' : 'Dodaj sliku';
+  const label = item.imagePath ? t('tools.change_image') : t('tools.add_image');
 
   useEffect(() => setBroken(false), [item.imagePath]);
 
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    // Reset omogućava ponovni izbor istog fajla.
+    // The reset allows choosing the same file again.
     event.target.value = '';
-    if (!file) return;
+    if (!file || !onChanged) return;
     const validationError = validateImageFile(file);
     if (validationError) {
       toast.error(validationError);
@@ -46,12 +49,12 @@ export default function ArticleThumbnail({
     setUploading(true);
     try {
       onChanged(await nolemontApi.inventory.updateImage(item.id, file));
-      toast.success('Slika artikla je ažurirana.');
+      toast.success(t('tools.image_updated'));
     } catch (uploadError) {
       toast.error(
         uploadError instanceof Error
           ? uploadError.message
-          : 'Slika nije sačuvana.'
+          : t('tools.image_failed')
       );
     } finally {
       setUploading(false);
@@ -102,42 +105,46 @@ export default function ArticleThumbnail({
           <ImageOutlinedIcon />
         </Box>
       )}
-      <Tooltip title={label}>
-        <IconButton
-          className="thumbnail-upload"
-          size="small"
-          aria-label={label}
-          disabled={uploading}
-          onClick={event => {
-            event.stopPropagation();
-            inputRef.current?.click();
-          }}
-          sx={{
-            position: 'absolute',
-            right: 4,
-            bottom: 4,
-            p: 0.5,
-            bgcolor: 'background.paper',
-            border: theme => `1px solid ${theme.palette.divider}`,
-            boxShadow: 1,
-            '&:hover': { bgcolor: 'grey.100' },
-          }}
-        >
-          {item.imagePath ? (
-            <PhotoCameraOutlinedIcon sx={{ fontSize: 16 }} />
-          ) : (
-            <AddAPhotoOutlinedIcon sx={{ fontSize: 16 }} />
-          )}
-        </IconButton>
-      </Tooltip>
-      <input
-        ref={inputRef}
-        type="file"
-        hidden
-        accept={IMAGE_ACCEPT}
-        onChange={handleFile}
-        onClick={event => event.stopPropagation()}
-      />
+      {onChanged && (
+        <>
+          <Tooltip title={label}>
+            <IconButton
+              className="thumbnail-upload"
+              size="small"
+              aria-label={label}
+              disabled={uploading}
+              onClick={event => {
+                event.stopPropagation();
+                inputRef.current?.click();
+              }}
+              sx={{
+                position: 'absolute',
+                right: 4,
+                bottom: 4,
+                p: 0.5,
+                bgcolor: 'background.paper',
+                border: theme => `1px solid ${theme.palette.divider}`,
+                boxShadow: 1,
+                '&:hover': { bgcolor: 'grey.100' },
+              }}
+            >
+              {item.imagePath ? (
+                <PhotoCameraOutlinedIcon sx={{ fontSize: 16 }} />
+              ) : (
+                <AddAPhotoOutlinedIcon sx={{ fontSize: 16 }} />
+              )}
+            </IconButton>
+          </Tooltip>
+          <input
+            ref={inputRef}
+            type="file"
+            hidden
+            accept={IMAGE_ACCEPT}
+            onChange={handleFile}
+            onClick={event => event.stopPropagation()}
+          />
+        </>
+      )}
       {uploading && (
         <Box
           sx={{

@@ -2,34 +2,17 @@ import { useState } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import InventoryTable from '@/app/nolemont/components/InventoryTable';
-import { defaultToolCatalogConfiguration } from '@/app/nolemont/data/toolCatalogConfiguration';
-import { InventoryItem, InventoryLocation } from '@/app/nolemont/types';
+import { makeItem, makePiece } from '@/app/nolemont/testing/factories';
+import { InventoryLocation } from '@/app/nolemont/types';
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const makeItem = (overrides: Partial<InventoryItem>): InventoryItem => ({
-  id: 'NM-1',
-  name: 'Akumulatorska bušilica',
-  brand: 'Makita',
-  modelNumber: 'DDF482',
-  categoryId: 'cat-power',
-  allocations: [
-    { locationId: 'loc-a', quantity: 5 },
-    { locationId: 'loc-b', quantity: 5 },
-  ],
-  powerSourceId: '',
-  toolGroupId: '',
-  toolTypeId: '',
-  impactTypeId: '',
-  purchaseDate: '2026-01-01',
-  vendor: '',
-  invoiceNumber: '',
-  serialNumber: '',
-  status: 'Available',
-  ...overrides,
-});
+const allocations = [
+  { locationId: 'loc-a', quantity: 5 },
+  { locationId: 'loc-b', quantity: 5 },
+];
 
 const locations: InventoryLocation[] = [
   {
@@ -39,6 +22,7 @@ const locations: InventoryLocation[] = [
     primaryContact: '',
     openedAt: '',
     address: '',
+    closedAt: '',
   },
   {
     id: 'loc-b',
@@ -47,11 +31,27 @@ const locations: InventoryLocation[] = [
     primaryContact: '',
     openedAt: '',
     address: '',
+    closedAt: '',
   },
 ];
 const rows = [
-  makeItem({ description: 'Opis prve bušilice.' }),
-  makeItem({ id: 'NM-2', name: 'Ugaona brusilica', modelNumber: '' }),
+  makeItem({
+    id: 'NM-1',
+    description: 'Opis prve bušilice.',
+    serialTracked: false,
+    allocations,
+  }),
+  makeItem({
+    id: 'NM-2',
+    code: 'AL-0002',
+    name: 'Ugaona brusilica',
+    modelNumber: '',
+    allocations: [{ locationId: 'loc-a', quantity: 2 }],
+    serialNumbers: [
+      makePiece('SN-1', { locationId: 'loc-a' }),
+      makePiece('SN-2', { locationId: 'loc-a', status: 'MAINTENANCE' }),
+    ],
+  }),
 ];
 
 const handlers = {
@@ -68,7 +68,7 @@ function Harness() {
       rows={rows}
       categories={[]}
       locations={locations}
-      config={defaultToolCatalogConfiguration}
+      config={{ groups: [], types: [], impactTypes: [], powerSources: [] }}
       totalCount={rows.length}
       page={0}
       rowsPerPage={10}
@@ -89,7 +89,7 @@ describe('InventoryTable', () => {
   let root: Root;
 
   beforeEach(() => {
-    // Široki prikaz: sve kolone vidljive.
+    // Wide view: all columns are visible.
     window.matchMedia = jest.fn().mockImplementation(query => ({
       matches: true,
       media: query,
@@ -125,8 +125,8 @@ describe('InventoryTable', () => {
     );
     expect(headers).toEqual([
       '',
-      'ID',
-      'Artikal',
+      'Šifra',
+      'Alat',
       'Brend',
       'Model',
       'Tip',
@@ -135,9 +135,11 @@ describe('InventoryTable', () => {
       '',
     ]);
     expect(container.textContent).not.toContain('Akcije');
-    // Količina je samo ukupan zbir, lokacije nisu u glavnom redu.
+    // The quantity is only the total; locations are not in the main row.
     expect(dataRows()[0].textContent).toContain('10');
-    expect(dataRows()[0].textContent).toContain('Dostupno');
+    expect(dataRows()[0].textContent).toContain('U upotrebi: 10');
+    expect(dataRows()[1].textContent).toContain('U upotrebi: 1');
+    expect(dataRows()[1].textContent).toContain('Na servisu: 1');
     expect(dataRows()[0].textContent).not.toContain('Magacin A');
   });
 
@@ -161,6 +163,7 @@ describe('InventoryTable', () => {
     expect(dataRows()[1].getAttribute('aria-expanded')).toBe('true');
     expect(container.textContent).not.toContain('Opis prve bušilice.');
     expect(container.textContent).toContain('Nema unetog opisa.');
+    expect(container.textContent).toContain('SN: SN-1');
     expect(container.querySelectorAll('[aria-expanded="true"]')).toHaveLength(
       1
     );

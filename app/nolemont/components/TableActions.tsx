@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import type { SvgIconComponent } from '@mui/icons-material';
 import { Box, IconButton, TableCell, Tooltip } from '@mui/material';
 
@@ -12,8 +13,8 @@ interface TableIconButtonProps {
 }
 
 /**
- * Icon-only akcija za redove tabela. Zaustavlja propagaciju klika i tastature
- * kako akcija ne bi otvorila/zatvorila klikabilan red.
+ * Icon-only action for table rows. Stops click and key propagation
+ * so that the action does not expand or collapse a clickable row.
  */
 export function TableIconButton({
   label,
@@ -24,7 +25,7 @@ export function TableIconButton({
 }: TableIconButtonProps) {
   return (
     <Tooltip title={label}>
-      {/* span omogućava tooltip i kada je dugme disabled */}
+      {/* the span keeps the tooltip working when the button is disabled */}
       <Box component="span" sx={{ display: 'inline-flex' }}>
         <IconButton
           size="small"
@@ -45,14 +46,18 @@ export function TableIconButton({
   );
 }
 
-/** Zaglavlje kolone sa akcijama je namerno prazno (vidljivo), ali imenovano za čitače ekrana. */
+/** The actions header is visually empty but named for screen readers. */
 export function TableActionsHeadCell() {
+  const { t } = useTranslation();
   return (
-    <TableCell aria-label="Akcije" sx={{ bgcolor: 'grey.50', width: '1%' }} />
+    <TableCell
+      aria-label={t('common.actions')}
+      sx={{ bgcolor: 'grey.50', width: '1%' }}
+    />
   );
 }
 
-/** Ćelija sa akcijama, kompaktno grupisanim uz desnu ivicu reda. */
+/** Cell with actions grouped at the right edge of the row. */
 export function TableActionsCell({ children }: { children: React.ReactNode }) {
   return (
     <TableCell

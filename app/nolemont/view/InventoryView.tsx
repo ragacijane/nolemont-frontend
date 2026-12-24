@@ -1,6 +1,8 @@
 'use client';
 
-import { ChangeEvent, useCallback, useEffect, useState } from 'react';
+import { describeLoadError } from '@/app/nolemont/utils/loadError';
+import { useTranslation } from 'react-i18next';
+import { ChangeEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import {
@@ -15,7 +17,9 @@ import InventoryTable from '@/app/nolemont/components/InventoryTable';
 import InventoryToolbar from '@/app/nolemont/components/InventoryToolbar';
 import { INVENTORY_PAGE_SIZE_OPTIONS } from '@/app/nolemont/constants';
 import { nolemontApi } from '@/app/nolemont/api';
+import { useDebouncedValue } from '@/app/nolemont/utils/useDebouncedValue';
 import {
+  InventoryBrand,
   InventoryCategory,
   InventoryFilters,
   InventoryItem,
@@ -27,11 +31,12 @@ import TransferDialog from '@/app/nolemont/components/TransferDialog';
 import ConfirmDeleteDialog from '@/app/nolemont/components/ConfirmDeleteDialog';
 import { useDeleteConfirmation } from '@/app/nolemont/components/useDeleteConfirmation';
 import toast from 'react-hot-toast';
+import { usePermissions } from '@/components/auth/usePermissions';
 
 const defaultFilters: InventoryFilters = {
   search: '',
   categoryId: 'All',
-  brand: 'All',
+  brandId: 'All',
   powerSourceId: 'All',
   toolGroupId: 'All',
   toolTypeId: 'All',
@@ -44,12 +49,15 @@ const defaultFilters: InventoryFilters = {
 };
 
 export default function InventoryView() {
+  const { t } = useTranslation();
+  const { can } = usePermissions();
   const router = useRouter();
   const [filters, setFilters] = useState<InventoryFilters>(defaultFilters);
   const [rows, setRows] = useState<InventoryItem[]>([]);
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [locations, setLocations] = useState<InventoryLocation[]>([]);
   const [config, setConfig] = useState<ToolCatalogConfig | null>(null);
+  const [brands, setBrands] = useState<InventoryBrand[]>([]);
   const [allArticles, setAllArticles] = useState<InventoryItem[]>([]);
   const [moveArticleId, setMoveArticleId] = useState<string | null>(null);
   const [expandedArticleId, setExpandedArticleId] = useState<string | null>(
@@ -61,24 +69,37 @@ export default function InventoryView() {
   const [error, setError] = useState<string | null>(null);
 
   const loadReferenceData = useCallback(async () => {
-    const [categoryItems, locationItems, catalogConfig, articleItems] =
-      await Promise.all([
-        nolemontApi.categories.list(),
-        nolemontApi.locations.list(),
-        nolemontApi.toolCatalogConfig.get(),
-        nolemontApi.inventory.listAll(),
-      ]);
+    const [
+      categoryItems,
+      brandItems,
+      locationItems,
+      catalogConfig,
+      articleItems,
+    ] = await Promise.all([
+      nolemontApi.categories.list(),
+      nolemontApi.brands.list(),
+      nolemontApi.locations.list(),
+      nolemontApi.toolCatalogConfig.get(),
+      nolemontApi.inventory.listAll(),
+    ]);
     setCategories(categoryItems);
+    setBrands(brandItems);
     setLocations(locationItems);
     setConfig(catalogConfig);
     setAllArticles(articleItems);
   }, []);
 
   useEffect(() => {
-    loadReferenceData().catch(() =>
-      setError('Nije moguće učitati kategorije i lokacije.')
+    loadReferenceData().catch(loadError =>
+      setError(describeLoadError(t('tools.reference_data_failed'), loadError))
     );
-  }, [loadReferenceData]);
+  }, [loadReferenceData, t]);
+
+  const debouncedSearch = useDebouncedValue(filters.search);
+  const query = useMemo(
+    () => ({ ...filters, search: debouncedSearch }),
+    [debouncedSearch, filters]
+  );
 
   useEffect(() => {
     let active = true;
@@ -86,15 +107,16 @@ export default function InventoryView() {
     setError(null);
 
     nolemontApi.inventory
-      .list(filters)
+      .list(query)
       .then(result => {
         if (!active) return;
         setRows(result.items);
         setTotal(result.total);
         setTotalAll(result.totalAll);
       })
-      .catch(() => {
-        if (active) setError('Nije moguće učitati inventar.');
+      .catch(loadError => {
+        if (active)
+          setError(describeLoadError(t('tools.load_failed'), loadError));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -103,21 +125,21 @@ export default function InventoryView() {
     return () => {
       active = false;
     };
-  }, [filters]);
+  }, [query, t]);
 
   const refreshRows = useCallback(async () => {
-    const result = await nolemontApi.inventory.list(filters);
+    const result = await nolemontApi.inventory.list(query);
     setRows(result.items);
     setTotal(result.total);
     setTotalAll(result.totalAll);
-  }, [filters]);
+  }, [query]);
 
   const deletion = useDeleteConfirmation<InventoryItem>({
     onDelete: item => nolemontApi.inventory.remove(item.id),
     onDeleted: async item => {
-      toast.success('Artikal je obrisan.');
+      toast.success(t('tools.deleted'));
       setExpandedArticleId(current => (current === item.id ? null : current));
-      // Brisanje poslednjeg reda na stranici vraća na prethodnu stranicu.
+      // Deleting the last row of a page goes back to the previous page.
       if (rows.length === 1 && filters.page > 0) {
         setFilters(previous => ({ ...previous, page: previous.page - 1 }));
       } else {
@@ -170,21 +192,22 @@ export default function InventoryView() {
         >
           <Stack spacing={1}>
             <Typography variant="h4" fontWeight={700}>
-              Artikli
+              {t('tools.title')}
             </Typography>
             <Typography variant="body1" color="text.secondary">
-              Pregled stvarne evidencije alata, opreme i njihove raspodele po
-              lokacijama.
+              {t('tools.description')}
             </Typography>
           </Stack>
-          <Button
-            variant="contained"
-            startIcon={<AddRoundedIcon />}
-            onClick={() => router.push('/nolemont/tools/new')}
-            sx={{ alignSelf: { xs: 'stretch', sm: 'center' } }}
-          >
-            Dodaj artikal
-          </Button>
+          {can('PERM_ARTICLE_CREATE') && (
+            <Button
+              variant="contained"
+              startIcon={<AddRoundedIcon />}
+              onClick={() => router.push('/tools/new')}
+              sx={{ alignSelf: { xs: 'stretch', sm: 'center' } }}
+            >
+              {t('tools.add')}
+            </Button>
+          )}
         </Stack>
 
         {error && <Alert severity="error">{error}</Alert>}
@@ -193,13 +216,11 @@ export default function InventoryView() {
           <InventoryToolbar
             filters={filters}
             categories={categories}
-            locations={locations}
+            locations={locations.filter(item => !item.closedAt)}
             config={config}
-            brands={Array.from(
-              new Set(
-                allArticles.map(item => item.brand).filter(Boolean) as string[]
-              )
-            ).sort((a, b) => a.localeCompare(b, 'sr'))}
+            brands={brands.filter(brand =>
+              allArticles.some(item => item.brandId === brand.id)
+            )}
             onChange={updateFilter}
             onReset={() => {
               setExpandedArticleId(null);
@@ -212,7 +233,7 @@ export default function InventoryView() {
         )}
 
         <Typography variant="body2" color="text.secondary">
-          Prikazano {total} od {totalAll} artikala
+          {t('common.shown_tools', { shown: total, total: totalAll })}
         </Typography>
 
         {loading || !config ? (
@@ -237,15 +258,17 @@ export default function InventoryView() {
               setFilters(previous => ({ ...previous, page }));
             }}
             onRowsPerPageChange={handleRowsPerPageChange}
-            onEdit={id =>
-              router.push(`/nolemont/tools/${encodeURIComponent(id)}/edit`)
+            onEdit={
+              can('PERM_ARTICLE_UPDATE')
+                ? id => router.push(`/tools/${encodeURIComponent(id)}/edit`)
+                : undefined
             }
-            onView={id =>
-              router.push(`/nolemont/tools/${encodeURIComponent(id)}`)
+            onView={id => router.push(`/tools/${encodeURIComponent(id)}`)}
+            onMove={can('PERM_TRANSFER_CREATE') ? setMoveArticleId : undefined}
+            onDelete={can('PERM_ARTICLE_DELETE') ? deletion.request : undefined}
+            onItemChanged={
+              can('PERM_ARTICLE_UPDATE') ? handleItemChanged : undefined
             }
-            onMove={id => setMoveArticleId(id)}
-            onDelete={deletion.request}
-            onItemChanged={handleItemChanged}
           />
         )}
       </Stack>
@@ -262,12 +285,16 @@ export default function InventoryView() {
       />
       <ConfirmDeleteDialog
         {...deletion.dialogProps}
-        title="Obriši artikal?"
-        description="Da li ste sigurni da želite da obrišete ovaj artikal?"
+        title={t('tools.delete_title')}
+        description={t('tools.delete_question')}
         entityName={
           deletion.target ? getInventoryDisplayName(deletion.target) : ''
         }
-        entityMeta={deletion.target ? `ID: ${deletion.target.id}` : undefined}
+        entityMeta={
+          deletion.target
+            ? t('common.code_value', { code: deletion.target.code })
+            : undefined
+        }
       />
     </Box>
   );

@@ -6,4 +6,6 @@ export interface InventoryLocation extends EntityRecord {
   primaryContact: string;
   openedAt: string;
   address: string;
+  /** When the site was closed; empty while it is active. */
+  closedAt: string;
 }

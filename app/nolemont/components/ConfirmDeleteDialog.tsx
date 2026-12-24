@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import {
   Alert,
   Box,
@@ -18,12 +19,12 @@ export interface ConfirmDeleteDialogProps {
   open: boolean;
   title: string;
   description?: string;
-  /** Naziv zapisa koji se briše, npr. "Makita DDF482". */
+  /** Name of the record being deleted, e.g. "Makita DDF482". */
   entityName: string;
-  /** Dodatna oznaka ispod naziva, npr. "ID: NM-001". */
+  /** Extra label under the name, e.g. "ID: NM-001". */
   entityMeta?: string;
   loading?: boolean;
-  /** Greška brisanja (npr. poslovno pravilo); dijalog ostaje otvoren. */
+  /** Delete error (e.g. a business rule); the dialog stays open. */
   error?: string | null;
   onConfirm: () => void;
   onClose: () => void;
@@ -32,7 +33,7 @@ export interface ConfirmDeleteDialogProps {
 export default function ConfirmDeleteDialog({
   open,
   title,
-  description = 'Da li ste sigurni da želite da obrišete ovaj zapis?',
+  description,
   entityName,
   entityMeta,
   loading = false,
@@ -40,6 +41,7 @@ export default function ConfirmDeleteDialog({
   onConfirm,
   onClose,
 }: ConfirmDeleteDialogProps) {
+  const { t } = useTranslation();
   return (
     <Dialog
       open={open}
@@ -67,14 +69,15 @@ export default function ConfirmDeleteDialog({
             )}
           </Box>
           <DialogContentText>
-            {description} Ova akcija se ne može poništiti.
+            {description ?? t('common.delete_question')}{' '}
+            {t('common.cannot_be_undone')}
           </DialogContentText>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
         <Button color="inherit" onClick={onClose} disabled={loading}>
-          Otkaži
+          {t('common.cancel')}
         </Button>
         <Button
           variant="contained"
@@ -85,7 +88,7 @@ export default function ConfirmDeleteDialog({
             loading ? <CircularProgress size={16} color="inherit" /> : undefined
           }
         >
-          Da, obriši
+          {t('common.confirm_delete')}
         </Button>
       </DialogActions>
     </Dialog>

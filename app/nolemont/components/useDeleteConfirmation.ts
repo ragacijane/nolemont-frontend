@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 
 interface Options<T> {
@@ -8,11 +9,12 @@ interface Options<T> {
 }
 
 /**
- * Stanje delete potvrde za ConfirmDeleteDialog: dijalog se zatvara samo nakon
- * uspešnog brisanja, dvostruki submit je blokiran, a greška ostaje u dijalogu.
+ * State for ConfirmDeleteDialog: the dialog closes only after a
+ * successful delete, a double submit is blocked, and errors stay in the dialog.
  */
 export function useDeleteConfirmation<T>({ onDelete, onDeleted }: Options<T>) {
-  // target ostaje postavljen dok se dijalog zatvara da sadržaj ne "trepne".
+  const { t } = useTranslation();
+  // target stays set while the dialog closes so that its content does not flash.
   const [target, setTarget] = useState<T | null>(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -38,7 +40,7 @@ export function useDeleteConfirmation<T>({ onDelete, onDeleted }: Options<T>) {
       setError(
         deleteError instanceof Error
           ? deleteError.message
-          : 'Brisanje nije uspelo.'
+          : t('common.delete_failed')
       );
       setLoading(false);
       return;

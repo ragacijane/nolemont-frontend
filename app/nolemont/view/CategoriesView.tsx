@@ -1,5 +1,8 @@
 'use client';
 
+import ErrorAlert from '@/app/nolemont/components/ErrorAlert';
+import { describeLoadError } from '@/app/nolemont/utils/loadError';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
@@ -29,6 +32,7 @@ import {
   Typography,
 } from '@mui/material';
 import toast from 'react-hot-toast';
+import { usePermissions } from '@/components/auth/usePermissions';
 import ConfirmDeleteDialog from '@/app/nolemont/components/ConfirmDeleteDialog';
 import {
   TableActionsCell,
@@ -36,7 +40,7 @@ import {
   TableIconButton,
 } from '@/app/nolemont/components/TableActions';
 import { useDeleteConfirmation } from '@/app/nolemont/components/useDeleteConfirmation';
-import { nolemontApi } from '@/app/nolemont/api';
+import { CrudResource, nolemontApi } from '@/app/nolemont/api';
 import {
   InventoryBrand,
   InventoryCategory,
@@ -45,50 +49,31 @@ import {
   ToolTypeConfig,
 } from '@/app/nolemont/types';
 import {
-  createStableToolOptionId,
   getToolOptionName,
   sortToolOptions,
-} from '@/app/nolemont/data/toolCatalogConfiguration';
+} from '@/app/nolemont/utils/toolCatalog';
 
 type Section = 'categories' | 'brands' | keyof ToolCatalogConfig;
 type EditableRow = ToolFilterOption & { groupId?: string };
 
-const sections: Array<{ id: Section; label: string; description: string }> = [
-  {
-    id: 'categories',
-    label: 'Poslovne kategorije',
-    description:
-      'Šira poslovna podela celog inventara, na primer pogonski alati, merna ili zaštitna oprema.',
-  },
-  {
-    id: 'brands',
-    label: 'Brendovi',
-    description: 'Proizvođači artikala, nezavisno od njihove namene i tipa.',
-  },
-  {
-    id: 'groups',
-    label: 'Funkcionalne grupe alata',
-    description:
-      'Osnovna namena alata, na primer bušenje, sečenje, brušenje ili pričvršćivanje.',
-  },
-  {
-    id: 'types',
-    label: 'Tipovi alata',
-    description:
-      'Konkretne vrste alata unutar funkcionalne grupe, na primer bušilica-odvijač.',
-  },
-  {
-    id: 'powerSources',
-    label: 'Izvori napajanja',
-    description:
-      'Tehnička osobina koja određuje da li je alat akumulatorski ili električni.',
-  },
-  {
-    id: 'impactTypes',
-    label: 'Režimi udara',
-    description: 'Tehnička osobina koja opisuje udarni režim rada alata.',
-  },
+const SECTIONS: Section[] = [
+  'categories',
+  'brands',
+  'groups',
+  'types',
+  'powerSources',
+  'impactTypes',
 ];
+
+const getResource = (section: Section) =>
+  ({
+    categories: nolemontApi.categories,
+    brands: nolemontApi.brands,
+    groups: nolemontApi.toolGroups,
+    types: nolemontApi.toolTypes,
+    impactTypes: nolemontApi.impactTypes,
+    powerSources: nolemontApi.powerSources,
+  })[section] as CrudResource<EditableRow>;
 
 const emptyForm = (): EditableRow => ({
   id: '',
@@ -98,6 +83,10 @@ const emptyForm = (): EditableRow => ({
 });
 
 export default function CategoriesView() {
+  const { t } = useTranslation();
+  const { can } = usePermissions();
+  const canUpdate = can('PERM_CATALOG_UPDATE');
+  const canDelete = can('PERM_CATALOG_DELETE');
   const [section, setSection] = useState<Section>('categories');
   const [categories, setCategories] = useState<InventoryCategory[]>([]);
   const [brands, setBrands] = useState<InventoryBrand[]>([]);
@@ -120,8 +109,8 @@ export default function CategoriesView() {
       setCategories(categoryRows);
       setBrands(brandRows);
       setConfig(catalogConfig);
-    } catch {
-      setError('Kategorije trenutno nisu dostupne.');
+    } catch (loadError) {
+      setError(describeLoadError(t('catalog.unavailable'), loadError));
     } finally {
       setLoading(false);
     }
@@ -138,9 +127,9 @@ export default function CategoriesView() {
   }, [brands, categories, config, section]);
 
   const deletion = useDeleteConfirmation<EditableRow>({
-    onDelete: row => nolemontApi.categories.remove(row.id),
+    onDelete: row => getResource(section).remove(row.id),
     onDeleted: async () => {
-      toast.success('Poslovna kategorija je obrisana.');
+      toast.success(t('catalog.item_deleted'));
       await load();
     },
   });
@@ -162,57 +151,37 @@ export default function CategoriesView() {
   };
 
   const save = async () => {
-    if (!form.code.trim() || !form.name.trim()) {
-      setError('Šifra i naziv su obavezni.');
-      return;
-    }
-    if (section === 'types' && !form.groupId) {
-      setError('Funkcionalna grupa je obavezna.');
+    const missingFields = [
+      !form.code.trim() && t('common.code'),
+      !form.name.trim() && t('common.name'),
+      section === 'types' && !form.groupId && t('tools.tool_group'),
+    ].filter(Boolean);
+    if (missingFields.length > 0) {
+      setError(
+        t('common.required_fields', { fields: missingFields.join(', ') })
+      );
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      if (section === 'categories' || section === 'brands') {
-        const input = {
-          code: form.code.trim().toUpperCase(),
-          name: form.name.trim(),
-          description: form.description.trim(),
-        };
-        // Poslovne kategorije i brendovi imaju sopstvene resurse.
-        const resource =
-          section === 'brands' ? nolemontApi.brands : nolemontApi.categories;
-        if (editingId) await resource.update(editingId, input);
-        else await resource.create(input);
-      } else if (config) {
-        const current = config[section] as EditableRow[];
-        const id =
-          editingId ??
-          createStableToolOptionId(
-            form.code,
-            current.map(item => item.id)
-          );
-        const row: EditableRow = {
-          id,
-          code: form.code.trim().toUpperCase(),
-          name: form.name.trim(),
-          description: form.description.trim(),
-          ...(section === 'types' ? { groupId: form.groupId } : {}),
-        };
-        const nextRows = editingId
-          ? current.map(item => (item.id === editingId ? row : item))
-          : [...current, row];
-        await nolemontApi.toolCatalogConfig.save({
-          ...config,
-          [section]: nextRows,
-        });
-      }
-      toast.success(editingId ? 'Stavka je izmenjena.' : 'Stavka je dodata.');
+      const input = {
+        code: form.code.trim().toUpperCase(),
+        name: form.name.trim(),
+        description: form.description.trim(),
+        ...(section === 'types' ? { groupId: form.groupId } : {}),
+      };
+      const resource = getResource(section);
+      if (editingId) await resource.update(editingId, input);
+      else await resource.create(input);
+      toast.success(
+        editingId ? t('catalog.item_updated') : t('catalog.item_created')
+      );
       setDialogOpen(false);
       await load();
     } catch (saveError) {
       setError(
-        saveError instanceof Error ? saveError.message : 'Čuvanje nije uspelo.'
+        saveError instanceof Error ? saveError.message : t('common.save_failed')
       );
     } finally {
       setSaving(false);
@@ -231,14 +200,13 @@ export default function CategoriesView() {
       <Stack spacing={3}>
         <Box>
           <Typography variant="h4" fontWeight={700}>
-            Šifarnici artikala
+            {t('catalog.title')}
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-            Poslovna podela i tehničke osobine vode se odvojeno kako bi svaki
-            artikal imao jasan kontekst.
+            {t('catalog.description')}
           </Typography>
         </Box>
-        {error && (
+        {error && !dialogOpen && (
           <Alert severity="error" onClose={() => setError(null)}>
             {error}
           </Alert>
@@ -262,14 +230,14 @@ export default function CategoriesView() {
               disablePadding
               sx={{ display: { xs: 'flex', md: 'block' }, overflowX: 'auto' }}
             >
-              {sections.map(item => (
+              {SECTIONS.map(item => (
                 <ListItemButton
-                  key={item.id}
-                  selected={section === item.id}
-                  onClick={() => setSection(item.id)}
+                  key={item}
+                  selected={section === item}
+                  onClick={() => setSection(item)}
                   sx={{ minWidth: { xs: 180, md: 0 }, py: 1.5 }}
                 >
-                  <ListItemText primary={item.label} />
+                  <ListItemText primary={t(`catalog.sections.${item}.label`)} />
                 </ListItemButton>
               ))}
             </List>
@@ -292,23 +260,24 @@ export default function CategoriesView() {
             >
               <Box>
                 <Typography variant="h6" fontWeight={700}>
-                  {sections.find(item => item.id === section)?.label}
+                  {t(`catalog.sections.${section}.label`)}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {sections.find(item => item.id === section)?.description}
+                  {t(`catalog.sections.${section}.description`)}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  Šifra ostaje stabilna nakon kreiranja; naziv i opis možete
-                  menjati.
+                  {t('catalog.code_hint')}
                 </Typography>
               </Box>
-              <Button
-                variant="contained"
-                startIcon={<AddRoundedIcon />}
-                onClick={openCreate}
-              >
-                Dodaj
-              </Button>
+              {can('PERM_CATALOG_CREATE') && (
+                <Button
+                  variant="contained"
+                  startIcon={<AddRoundedIcon />}
+                  onClick={openCreate}
+                >
+                  {t('common.add')}
+                </Button>
+              )}
             </Stack>
             {loading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
@@ -320,20 +289,20 @@ export default function CategoriesView() {
                   <TableHead>
                     <TableRow>
                       <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
-                        Šifra
+                        {t('common.code')}
                       </TableCell>
                       <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
-                        Naziv
+                        {t('common.name')}
                       </TableCell>
                       {section === 'types' && (
                         <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
-                          Funkcionalna grupa
+                          {t('tools.tool_group')}
                         </TableCell>
                       )}
                       <TableCell sx={{ fontWeight: 700, bgcolor: 'grey.50' }}>
-                        Opis
+                        {t('common.description')}
                       </TableCell>
-                      <TableActionsHeadCell />
+                      {(canUpdate || canDelete) && <TableActionsHeadCell />}
                     </TableRow>
                   </TableHead>
                   <TableBody>
@@ -350,22 +319,25 @@ export default function CategoriesView() {
                           </TableCell>
                         )}
                         <TableCell>{row.description || '—'}</TableCell>
-                        <TableActionsCell>
-                          <TableIconButton
-                            label="Izmeni"
-                            icon={EditOutlinedIcon}
-                            onClick={() => openEdit(row)}
-                          />
-                          {/* Brisanje postoji samo za poslovne kategorije. */}
-                          {section === 'categories' && (
-                            <TableIconButton
-                              label="Obriši"
-                              icon={DeleteOutlineRoundedIcon}
-                              color="error"
-                              onClick={() => deletion.request(row)}
-                            />
-                          )}
-                        </TableActionsCell>
+                        {(canUpdate || canDelete) && (
+                          <TableActionsCell>
+                            {canUpdate && (
+                              <TableIconButton
+                                label={t('common.edit')}
+                                icon={EditOutlinedIcon}
+                                onClick={() => openEdit(row)}
+                              />
+                            )}
+                            {canDelete && (
+                              <TableIconButton
+                                label={t('common.delete')}
+                                icon={DeleteOutlineRoundedIcon}
+                                color="error"
+                                onClick={() => deletion.request(row)}
+                              />
+                            )}
+                          </TableActionsCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -382,12 +354,13 @@ export default function CategoriesView() {
         maxWidth="sm"
       >
         <DialogTitle>
-          {editingId ? 'Izmeni stavku šifarnika' : 'Dodaj stavku šifarnika'}
+          {editingId ? t('catalog.edit_item') : t('catalog.add_item')}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
+            <ErrorAlert message={error} />
             <TextField
-              label="Šifra"
+              label={t('common.code')}
               required
               value={form.code}
               disabled={Boolean(editingId)}
@@ -395,13 +368,11 @@ export default function CategoriesView() {
                 setForm(previous => ({ ...previous, code: event.target.value }))
               }
               helperText={
-                editingId
-                  ? 'Šifra je stabilna i ne menja se.'
-                  : 'Na primer: DRILL_DRIVER'
+                editingId ? t('catalog.code_fixed') : t('catalog.code_example')
               }
             />
             <TextField
-              label="Naziv"
+              label={t('common.name')}
               required
               value={form.name}
               onChange={event =>
@@ -411,7 +382,7 @@ export default function CategoriesView() {
             {section === 'types' && (
               <TextField
                 select
-                label="Funkcionalna grupa"
+                label={t('tools.tool_group')}
                 required
                 value={form.groupId ?? ''}
                 onChange={event =>
@@ -429,7 +400,7 @@ export default function CategoriesView() {
               </TextField>
             )}
             <TextField
-              label="Opis"
+              label={t('common.description')}
               multiline
               minRows={3}
               value={form.description}
@@ -444,20 +415,22 @@ export default function CategoriesView() {
         </DialogContent>
         <DialogActions sx={{ p: 3 }}>
           <Button color="inherit" onClick={() => setDialogOpen(false)}>
-            Otkaži
+            {t('common.cancel')}
           </Button>
           <Button variant="contained" onClick={save} disabled={saving}>
-            {saving ? 'Čuvanje...' : 'Sačuvaj'}
+            {saving ? t('common.saving') : t('common.save')}
           </Button>
         </DialogActions>
       </Dialog>
       <ConfirmDeleteDialog
         {...deletion.dialogProps}
-        title="Obriši poslovnu kategoriju?"
-        description="Da li ste sigurni da želite da obrišete ovu poslovnu kategoriju?"
+        title={t('catalog.delete_title')}
+        description={t('common.delete_item_question')}
         entityName={deletion.target?.name ?? ''}
         entityMeta={
-          deletion.target ? `Šifra: ${deletion.target.code}` : undefined
+          deletion.target
+            ? t('common.code_value', { code: deletion.target.code })
+            : undefined
         }
       />
     </Box>

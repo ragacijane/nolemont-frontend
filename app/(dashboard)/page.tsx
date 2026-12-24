@@ -1,5 +1,5 @@
-import { redirect } from 'next/navigation';
+import DashboardView from '@/app/nolemont/view/DashboardView';
 
-export default function Home() {
-  redirect('/nolemont');
+export default function DashboardPage() {
+  return <DashboardView />;
 }

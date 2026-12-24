@@ -1,25 +1,23 @@
 import { NolemontApi } from './contracts';
-import { httpLocations, LOCATION_IN_USE_MESSAGE } from './httpNolemontApi';
-import { inventoryUsesLocation, mockNolemontApi } from './mockNolemontApi';
+import { httpLocations, httpUsers, listRoles } from './httpAdministration';
+import { getToolCatalogConfig, httpCatalog, httpPrefills } from './httpCatalog';
+import {
+  httpDeliveryNotes,
+  httpInventory,
+  httpTransfers,
+} from './httpInventory';
 
-/**
- * Jedina ulazna tačka za podatke u Nolemont modulima.
- * Lokacije dolaze sa backenda; ostali resursi su i dalje mock (localStorage)
- * dok se ne prebace na HTTP adapter koji implementira isti NolemontApi ugovor.
- */
+/** The only entry point for data; everything comes from the backend. */
 export const nolemontApi: NolemontApi = {
-  ...mockNolemontApi,
-  locations: {
-    ...httpLocations,
-    async remove(id) {
-      // Mock inventar još nije na backendu, pa backend ne zna za njegove
-      // raspodele; brisanje se zato prvo proverava ovde.
-      if (inventoryUsesLocation(id)) {
-        throw new Error(LOCATION_IN_USE_MESSAGE);
-      }
-      await httpLocations.remove(id);
-    },
-  },
+  inventory: httpInventory,
+  transfers: httpTransfers,
+  deliveryNotes: httpDeliveryNotes,
+  users: httpUsers,
+  roles: { list: listRoles },
+  locations: httpLocations,
+  ...httpCatalog,
+  prefills: httpPrefills,
+  toolCatalogConfig: { get: getToolCatalogConfig },
 };
 
 export type { CrudResource, NolemontApi } from './contracts';
